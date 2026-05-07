@@ -31,6 +31,7 @@ const navItems = [
     {
         icon: <Inbox className="h-[18px] w-[18px]" strokeWidth={1.5} />, label: 'Orders', path: '/orders',
         subItems: [
+            { label: 'Shipments', path: '/orders/shipments' },
             { label: 'Drafts', path: '/orders/drafts' },
             { label: 'Abandoned checkouts', path: '/orders/abandoned' },
         ],

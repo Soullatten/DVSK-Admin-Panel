@@ -11,6 +11,11 @@ import {
   Trash2,
   Truck,
   Loader2,
+  Copy,
+  Save,
+  Hash,
+  Weight,
+  ClipboardList,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
@@ -36,11 +41,18 @@ interface SupplierOrder {
   country: string;
   amount: string;
   status: OrderStatus;
-  eta: string;
+  eta: string;                  // formatted display string
+  etaIso: string | null;        // raw ISO string for the date picker
   items: string;
   lat: number;
   lng: number;
   progress: number;
+  // Shipment details (optional — set by admin after PO is dispatched)
+  carrier: string;
+  trackingNumber: string;
+  dispatchedAt: string | null;
+  weight: string;
+  shipmentNotes: string;
 }
 
 const STATUS_FROM_API: Record<POStatus, OrderStatus> = {
@@ -92,11 +104,58 @@ const apiToView = (p: ApiPurchaseOrder): SupplierOrder => ({
   amount: fmtAmount(p.amount, p.currency),
   status: STATUS_FROM_API[p.status],
   eta: fmtDate(p.eta),
+  etaIso: p.eta ?? null,
   items: p.itemsLabel,
   lat: typeof p.lat === 'number' ? p.lat : 20,
   lng: typeof p.lng === 'number' ? p.lng : 0,
   progress: p.progress,
+  carrier: p.carrier ?? '',
+  trackingNumber: p.trackingNumber ?? '',
+  dispatchedAt: p.dispatchedAt ?? null,
+  weight: p.weight ?? '',
+  shipmentNotes: p.shipmentNotes ?? '',
 });
+
+// Carrier presets for the dropdown — most common couriers used by Indian
+// freight forwarders + a few internationals. "Other" lets admin type in
+// anything custom (e.g. a less-common regional courier).
+const CARRIER_PRESETS = [
+  'BlueDart',
+  'Delhivery',
+  'DTDC',
+  'Ecom Express',
+  'Shadowfax',
+  'XpressBees',
+  'India Post',
+  'FedEx',
+  'DHL',
+  'UPS',
+  'Aramex',
+  'Maersk',
+  'CMA CGM',
+  'Other',
+];
+
+// Best-effort tracking URL builder so the admin can click straight through to
+// the carrier's tracking page. Returns null if we don't have a known URL
+// pattern for the carrier.
+function buildTrackingUrl(carrier: string, trackingNumber: string): string | null {
+  if (!carrier || !trackingNumber) return null;
+  const c = carrier.toLowerCase();
+  const t = encodeURIComponent(trackingNumber.trim());
+  if (c.includes('bluedart')) return `https://www.bluedart.com/tracking?awbNo=${t}`;
+  if (c.includes('delhivery')) return `https://www.delhivery.com/track-v2/package/${t}`;
+  if (c.includes('dtdc')) return `https://www.dtdc.in/tracking/tracking_results.asp?GO=Track&Type=awb&strCnno=${t}`;
+  if (c.includes('ecom')) return `https://ecomexpress.in/tracking/?awb_field=${t}`;
+  if (c.includes('shadowfax')) return `https://shadowfax.in/tracking/${t}`;
+  if (c.includes('xpressbees')) return `https://www.xpressbees.com/track?trackid=${t}`;
+  if (c.includes('india post') || c.includes('post')) return `https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx?TrackingNo=${t}`;
+  if (c.includes('fedex')) return `https://www.fedex.com/fedextrack/?trknbr=${t}`;
+  if (c.includes('dhl')) return `https://www.dhl.com/in-en/home/tracking.html?tracking-id=${t}`;
+  if (c.includes('ups')) return `https://www.ups.com/track?tracknum=${t}`;
+  if (c.includes('aramex')) return `https://www.aramex.com/in/en/track/results?ShipmentNumber=${t}`;
+  return null;
+}
 
 // ── Custom Glowing Marker ──
 const createGlowingIcon = (status: OrderStatus) => {
@@ -146,6 +205,76 @@ export default function PurchaseOrders() {
   const [formData, setFormData] = useState({
     supplier: '', city: '', country: '', amount: '', items: '', eta: ''
   });
+
+  // ── Shipment editor state ──
+  // Mirrors the active order's shipment fields. We initialise these from the
+  // active order whenever it changes so the admin can edit + save in place
+  // without losing in-flight typing if a socket event refreshes the list.
+  const [shipForm, setShipForm] = useState({
+    carrier: '',
+    trackingNumber: '',
+    dispatchedAt: '',
+    eta: '',
+    weight: '',
+    shipmentNotes: '',
+  });
+  const [shipSaving, setShipSaving] = useState(false);
+  const [carrierIsCustom, setCarrierIsCustom] = useState(false);
+
+  useEffect(() => {
+    if (!activeOrder) return;
+    const isPreset = activeOrder.carrier && CARRIER_PRESETS.includes(activeOrder.carrier);
+    setCarrierIsCustom(!!activeOrder.carrier && !isPreset);
+    setShipForm({
+      carrier: activeOrder.carrier || '',
+      trackingNumber: activeOrder.trackingNumber || '',
+      // <input type="date"> wants YYYY-MM-DD
+      dispatchedAt: activeOrder.dispatchedAt ? activeOrder.dispatchedAt.slice(0, 10) : '',
+      eta: activeOrder.etaIso ? activeOrder.etaIso.slice(0, 10) : '',
+      weight: activeOrder.weight || '',
+      shipmentNotes: activeOrder.shipmentNotes || '',
+    });
+  }, [activeOrder?.id]);
+
+  const saveShipmentDetails = async () => {
+    if (!activeOrder) return;
+    setShipSaving(true);
+    try {
+      const updated = await purchaseOrderService.update(activeOrder.id, {
+        carrier: shipForm.carrier,
+        trackingNumber: shipForm.trackingNumber,
+        dispatchedAt: shipForm.dispatchedAt || '',
+        eta: shipForm.eta || '',
+        weight: shipForm.weight,
+        shipmentNotes: shipForm.shipmentNotes,
+      });
+      if (updated) {
+        const view = apiToView(updated);
+        setOrders((prev) => prev.map((o) => (o.id === view.id ? view : o)));
+        setActiveOrder(view);
+        toast.success('Shipment details saved');
+      }
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.error?.message ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to save shipment details';
+      toast.error(msg);
+    } finally {
+      setShipSaving(false);
+    }
+  };
+
+  const copyTrackingNumber = async () => {
+    if (!shipForm.trackingNumber) return;
+    try {
+      await navigator.clipboard.writeText(shipForm.trackingNumber);
+      toast.success('Tracking number copied');
+    } catch {
+      toast.error('Could not copy');
+    }
+  };
 
   const refresh = async () => {
     try {
@@ -511,6 +640,159 @@ export default function PurchaseOrders() {
                         </div>
                       </div>
                     </div>
+                  </div>
+
+                  {/* ── SHIPMENT DETAILS EDITOR ───────────────────────
+                      Free-form fields for the courier/freight details.
+                      Filled in once the supplier dispatches the freight;
+                      the customer-facing tracking page (storefront /orders)
+                      reads the same fields via the public API. */}
+                  <div className="mt-7 pt-6 border-t border-white/5 shrink-0">
+                    <div className="flex items-center gap-2 mb-4">
+                      <Truck className="w-4 h-4 text-purple-400" />
+                      <h4 className="text-[13px] font-bold text-white tracking-tight">Shipment Details</h4>
+                      {(shipForm.carrier || shipForm.trackingNumber) && (
+                        <span className="ml-auto text-[10px] uppercase tracking-wider px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded">
+                          Set
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Carrier (preset dropdown + free-text fallback) */}
+                    <label className="block text-[10px] font-bold text-[#666] uppercase tracking-wider mb-1.5">Carrier</label>
+                    {!carrierIsCustom ? (
+                      <select
+                        value={shipForm.carrier}
+                        onChange={(e) => {
+                          if (e.target.value === 'Other') {
+                            setCarrierIsCustom(true);
+                            setShipForm((f) => ({ ...f, carrier: '' }));
+                          } else {
+                            setShipForm((f) => ({ ...f, carrier: e.target.value }));
+                          }
+                        }}
+                        className="w-full bg-[#1a1a1a] border border-white/10 rounded-xl px-3 py-2.5 text-[13px] text-white outline-none focus:border-purple-500/50 mb-3"
+                      >
+                        <option value="">Select a carrier…</option>
+                        {CARRIER_PRESETS.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="flex gap-2 mb-3">
+                        <input
+                          type="text"
+                          value={shipForm.carrier}
+                          onChange={(e) => setShipForm((f) => ({ ...f, carrier: e.target.value }))}
+                          placeholder="Custom carrier name"
+                          className="flex-1 bg-[#1a1a1a] border border-white/10 rounded-xl px-3 py-2.5 text-[13px] text-white outline-none focus:border-purple-500/50"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => { setCarrierIsCustom(false); setShipForm((f) => ({ ...f, carrier: '' })); }}
+                          className="px-3 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-[#888] text-[11px] transition-colors"
+                          title="Switch back to preset list"
+                        >
+                          Presets
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Tracking number with copy + open-courier-page buttons */}
+                    <label className="block text-[10px] font-bold text-[#666] uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                      <Hash className="w-3 h-3" /> Tracking Number
+                    </label>
+                    <div className="flex gap-2 mb-3">
+                      <input
+                        type="text"
+                        value={shipForm.trackingNumber}
+                        onChange={(e) => setShipForm((f) => ({ ...f, trackingNumber: e.target.value }))}
+                        placeholder="e.g. AWB123456789"
+                        className="flex-1 bg-[#1a1a1a] border border-white/10 rounded-xl px-3 py-2.5 text-[13px] text-white font-mono outline-none focus:border-purple-500/50"
+                      />
+                      <button
+                        type="button"
+                        onClick={copyTrackingNumber}
+                        disabled={!shipForm.trackingNumber}
+                        className="px-3 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-[#888] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                        title="Copy tracking number"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {(() => {
+                      const url = buildTrackingUrl(shipForm.carrier, shipForm.trackingNumber);
+                      if (!url) return null;
+                      return (
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-[11px] text-purple-400 hover:text-purple-300 mb-3 transition-colors"
+                        >
+                          Open on {shipForm.carrier} →
+                        </a>
+                      );
+                    })()}
+
+                    {/* Dates: dispatched + ETA in one row */}
+                    <div className="grid grid-cols-2 gap-2 mb-3">
+                      <div>
+                        <label className="block text-[10px] font-bold text-[#666] uppercase tracking-wider mb-1.5">Dispatched</label>
+                        <input
+                          type="date"
+                          value={shipForm.dispatchedAt}
+                          onChange={(e) => setShipForm((f) => ({ ...f, dispatchedAt: e.target.value }))}
+                          className="w-full bg-[#1a1a1a] border border-white/10 rounded-xl px-3 py-2.5 text-[12px] text-white outline-none focus:border-purple-500/50"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-[#666] uppercase tracking-wider mb-1.5">Est. Arrival</label>
+                        <input
+                          type="date"
+                          value={shipForm.eta}
+                          onChange={(e) => setShipForm((f) => ({ ...f, eta: e.target.value }))}
+                          className="w-full bg-[#1a1a1a] border border-white/10 rounded-xl px-3 py-2.5 text-[12px] text-white outline-none focus:border-purple-500/50"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Weight */}
+                    <label className="block text-[10px] font-bold text-[#666] uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                      <Weight className="w-3 h-3" /> Weight
+                    </label>
+                    <input
+                      type="text"
+                      value={shipForm.weight}
+                      onChange={(e) => setShipForm((f) => ({ ...f, weight: e.target.value }))}
+                      placeholder="e.g. 12 kg / 5 cartons"
+                      className="w-full bg-[#1a1a1a] border border-white/10 rounded-xl px-3 py-2.5 text-[13px] text-white outline-none focus:border-purple-500/50 mb-3"
+                    />
+
+                    {/* Shipment notes */}
+                    <label className="block text-[10px] font-bold text-[#666] uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                      <ClipboardList className="w-3 h-3" /> Shipment Notes
+                    </label>
+                    <textarea
+                      value={shipForm.shipmentNotes}
+                      onChange={(e) => setShipForm((f) => ({ ...f, shipmentNotes: e.target.value }))}
+                      rows={3}
+                      placeholder="Container number, special handling, customs info…"
+                      className="w-full bg-[#1a1a1a] border border-white/10 rounded-xl px-3 py-2.5 text-[12px] text-white outline-none focus:border-purple-500/50 resize-none mb-3"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={saveShipmentDetails}
+                      disabled={shipSaving}
+                      className="w-full py-2.5 bg-purple-600/90 hover:bg-purple-500 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-[12px] font-bold flex items-center justify-center gap-2 transition-all"
+                    >
+                      {shipSaving ? (
+                        <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving…</>
+                      ) : (
+                        <><Save className="w-3.5 h-3.5" /> Save Shipment Details</>
+                      )}
+                    </button>
                   </div>
                 </div>
 

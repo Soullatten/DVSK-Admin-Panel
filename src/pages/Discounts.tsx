@@ -1,11 +1,34 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Percent, Download, Plus, Search, Tag, X, 
-  Filter, Copy, Trash2, CheckCircle2
+import {
+  Percent, Download, Plus, Search, Tag, X,
+  Filter, Copy, Trash2, CheckCircle2, Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useMainWebsite } from '../hooks/useMainWebsite';
+import { couponService, type BackendCoupon } from '../api/couponService';
+
+// Map backend Coupon row → admin's local Discount shape (display)
+function mapBackendCoupon(c: BackendCoupon): Discount {
+  const now = new Date();
+  const from = new Date(c.validFrom);
+  const until = new Date(c.validUntil);
+  const status: DiscountStatus =
+    !c.isActive || now > until ? 'Expired'
+    : now < from ? 'Scheduled'
+    : 'Active';
+  return {
+    id: c.id,
+    code: c.code,
+    type: c.discountType === 'PERCENTAGE' ? 'Percentage' : 'Fixed Amount',
+    value: c.discountType === 'PERCENTAGE'
+      ? `${Number(c.discountValue)}%`
+      : `₹${Number(c.discountValue)}`,
+    status,
+    used: c.usedCount,
+    startDate: from.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+  };
+}
 
 // ── Types ──
 type DiscountType = 'Percentage' | 'Fixed Amount' | 'Free Shipping';
@@ -28,7 +51,8 @@ export default function Discounts() {
   const [discounts, setDiscounts] = useState<Discount[]>([]);
   const [activeTab, setActiveTab] = useState<'All' | 'Active' | 'Scheduled' | 'Expired'>('All');
   const [searchQuery, setSearchQuery] = useState('');
-  
+  const [loading, setLoading] = useState(true);
+
   // Animation States
   const [isSnipping, setIsSnipping] = useState(false);
 
@@ -37,6 +61,25 @@ export default function Discounts() {
   const [newCode, setNewCode] = useState('');
   const [newType, setNewType] = useState<DiscountType>('Percentage');
   const [newValue, setNewValue] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  // Load coupons from backend on mount + whenever the tab is reopened.
+  // Without this the page used to lose all data on every nav change.
+  const loadCoupons = async () => {
+    try {
+      setLoading(true);
+      const list = await couponService.list();
+      setDiscounts(list.map(mapBackendCoupon));
+    } catch (err: any) {
+      toast.error(`Failed to load coupons: ${err?.message || err}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCoupons();
+  }, []);
 
   // Handlers
   const handleExport = () => {
@@ -44,41 +87,59 @@ export default function Discounts() {
     toast.success("Discounts exported to CSV!");
   };
 
-  const handleCreateDiscount = (e: React.FormEvent) => {
+  const handleCreateDiscount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCode || (!newValue && newType !== 'Free Shipping')) return toast.error("Please fill out all fields.");
+    if (newType === 'Free Shipping') {
+      return toast.error("Free shipping coupons aren't supported yet — use Percentage or Fixed Amount.");
+    }
 
-    const newDiscount: Discount = {
-      id: Date.now().toString(),
-      code: newCode.toUpperCase(),
-      type: newType,
-      value: newType === 'Percentage' ? `${newValue}%` : newType === 'Fixed Amount' ? `₹${newValue}` : 'Free',
-      status: 'Active',
-      used: 0,
-      startDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    };
+    try {
+      setCreating(true);
+      const validFrom = new Date();
+      const validUntil = new Date();
+      validUntil.setFullYear(validUntil.getFullYear() + 1); // 1-year validity by default
 
-    setDiscounts([newDiscount, ...discounts]);
-    setIsModalOpen(false);
-    setNewCode('');
-    setNewValue('');
-    toast.success(`Discount code ${newDiscount.code} created!`);
+      const created = await couponService.create({
+        code: newCode.toUpperCase(),
+        discountType: newType === 'Percentage' ? 'PERCENTAGE' : 'FLAT',
+        discountValue: Number(newValue),
+        validFrom: validFrom.toISOString(),
+        validUntil: validUntil.toISOString(),
+      });
+      setDiscounts((prev) => [mapBackendCoupon(created), ...prev]);
+      setIsModalOpen(false);
+      setNewCode('');
+      setNewValue('');
+      toast.success(`Discount code ${created.code} created!`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error?.message || err?.message || 'Failed to create coupon');
+    } finally {
+      setCreating(false);
+    }
   };
 
-  const toggleDiscountStatus = (id: string) => {
-    setDiscounts(discounts.map(d => {
-      if (d.id === id) {
-        const newStatus = d.status === 'Active' ? 'Expired' : 'Active';
-        toast.success(`${d.code} is now ${newStatus}`);
-        return { ...d, status: newStatus };
-      }
-      return d;
-    }));
+  const toggleDiscountStatus = async (id: string) => {
+    const current = discounts.find((d) => d.id === id);
+    if (!current) return;
+    const willActivate = current.status !== 'Active';
+    try {
+      const updated = await couponService.update(id, { isActive: willActivate });
+      setDiscounts((prev) => prev.map((d) => d.id === id ? mapBackendCoupon(updated) : d));
+      toast.success(`${current.code} is now ${willActivate ? 'Active' : 'Expired'}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to update coupon');
+    }
   };
 
-  const deleteDiscount = (id: string, code: string) => {
-    setDiscounts(discounts.filter(d => d.id !== id));
-    toast.error(`${code} deleted.`);
+  const deleteDiscount = async (id: string, code: string) => {
+    try {
+      await couponService.delete(id);
+      setDiscounts((prev) => prev.filter((d) => d.id !== id));
+      toast.error(`${code} deleted.`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete coupon');
+    }
   };
 
   const copyToClipboard = (code: string) => {

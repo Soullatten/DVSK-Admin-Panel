@@ -1,13 +1,15 @@
 import { HashRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import UpdateNotifier from "./components/UpdateNotifier";
-import PinGate from "./components/PinGate";
-import { useState, useEffect } from "react";
+import AppSplash from "./components/AppSplash";
+import { useState } from "react";
 import Layout from "./components/Layout";
 
 import Home from "./pages/Home";
 import Orders from "./pages/Order";
 import Drafts from "./pages/Drafts";
 import AbandonedCheckouts from "./pages/AbandonedCheckouts";
+import Shipments from "./pages/Shipments";
 import Products from "./pages/Products";
 import Collections from "./pages/Collections";
 import Inventory from "./pages/Inventory";
@@ -40,8 +42,30 @@ const ProtectedRoute = () => {
 };
 
 export default function App() {
+  // The splash screen IS the login experience now: it shows the video
+  // background + audio + glass PIN-entry card, and stays mounted until the
+  // user enters the correct PIN. After unlock, it fades out and the
+  // dashboard fades in underneath. PIN-unlock state is also persisted to
+  // sessionStorage by AppSplash, so a refresh on the same launch skips it.
+  const [unlocked, setUnlocked] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem("dvsk_pin_unlocked") === "1";
+    } catch {
+      return false;
+    }
+  });
+
   return (
-    <PinGate>
+    <>
+    <AnimatePresence>
+      {!unlocked && <AppSplash key="dvsk-splash" onUnlock={() => setUnlocked(true)} />}
+    </AnimatePresence>
+
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: unlocked ? 1 : 0 }}
+      transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
+    >
     <HashRouter>
       <UpdateNotifier />
       <Toaster position="top-right" />
@@ -54,6 +78,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route path="/" element={<Home />} />
             <Route path="/orders" element={<Orders />} />
+            <Route path="/orders/shipments" element={<Shipments />} />
             <Route path="/orders/drafts" element={<Drafts />} />
             <Route path="/orders/abandoned" element={<AbandonedCheckouts />} />
             <Route path="/products" element={<Products />} />
@@ -84,6 +109,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/login" />} />
       </Routes>
     </HashRouter>
-    </PinGate>
+    </motion.div>
+    </>
   );
 }

@@ -5,26 +5,31 @@ import {
   Globe,
   ShoppingBag,
   Search,
-  MoreHorizontal,
   Eye,
   Clock,
   MapPin,
-  UserCircle
+  UserCircle,
+  Mail,
+  Phone,
+  ChevronRight,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { Socket } from "socket.io-client";
 import { useMainWebsite } from "../hooks/useMainWebsite";
 import { connectLiveFeed } from "../lib/liveSocket";
+import CustomerDetailDrawer from "../components/CustomerDetailDrawer";
 
-// ── Types & Demo Data ──
+// ── Types ──
 interface Customer {
   id: string;
   name: string;
   email: string;
+  phone: string;            // backend already sends this — UI was dropping it
   orders_count: number;
   total_spent: number;
   isOnline: boolean;
   lastLogin: string;
+  createdAt?: string;       // joined date (ISO) — used for "Joined" column
   avatarColor: string;
 }
 
@@ -44,7 +49,20 @@ export default function Customers() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [liveCount, setLiveCount] = useState(0);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const sessionMapRef = useRef<Map<string, { ip: string; path: string; joinedAt: number }>>(new Map());
+
+  // Format ISO createdAt → friendly "7 May 2026" (or fallback "—" for null/0)
+  const formatJoined = (iso?: string) => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime()) || d.getTime() === 0) return "—";
+    return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  };
+
+  // For phone-only users, the backend sets `name = phone` as a fallback;
+  // detect that so we can avoid showing the same value twice in the row.
+  const isPhoneOnlyName = (c: Customer) => !c.email && c.name === c.phone;
 
   useEffect(() => {
     setCustomers(Array.isArray(liveData) ? liveData : []);
@@ -125,9 +143,13 @@ export default function Customers() {
     };
   }, []);
 
-  const filteredCustomers = customers.filter(c => 
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    c.email.toLowerCase().includes(searchQuery.toLowerCase())
+  // Search across name, email, AND phone — phone-only users were
+  // previously unsearchable because the filter ignored that field.
+  const q = searchQuery.toLowerCase();
+  const filteredCustomers = customers.filter(c =>
+    (c.name || "").toLowerCase().includes(q) ||
+    (c.email || "").toLowerCase().includes(q) ||
+    (c.phone || "").toLowerCase().includes(q)
   );
 
   return (
@@ -200,10 +222,13 @@ export default function Customers() {
           </div>
           
           <div className="overflow-y-auto custom-scrollbar flex-1">
-            <table className="w-full text-left border-collapse whitespace-nowrap">
+            {/* ── DESKTOP TABLE (≥ md) ── */}
+            <table className="hidden md:table w-full text-left border-collapse whitespace-nowrap">
               <thead className="sticky top-0 bg-[#161616] z-10 border-b border-white/10">
                 <tr>
                   <th className="px-6 py-4 text-[12px] font-bold text-[#666] uppercase tracking-wider">Customer</th>
+                  <th className="px-6 py-4 text-[12px] font-bold text-[#666] uppercase tracking-wider">Contact</th>
+                  <th className="px-6 py-4 text-[12px] font-bold text-[#666] uppercase tracking-wider">Joined</th>
                   <th className="px-6 py-4 text-[12px] font-bold text-[#666] uppercase tracking-wider">Status</th>
                   <th className="px-6 py-4 text-[12px] font-bold text-[#666] uppercase tracking-wider">Orders</th>
                   <th className="px-6 py-4 text-[12px] font-bold text-[#666] uppercase tracking-wider">Total Spent</th>
@@ -212,17 +237,45 @@ export default function Customers() {
               </thead>
               <tbody className="divide-y divide-white/5">
                 {filteredCustomers.map((cust) => (
-                  <tr key={cust.id} className="hover:bg-white/[0.03] transition-colors group">
+                  <tr
+                    key={cust.id}
+                    onClick={() => setSelectedCustomerId(cust.id)}
+                    className="hover:bg-white/[0.03] transition-colors group cursor-pointer"
+                  >
                     <td className="px-6 py-5">
                       <div className="flex items-center gap-3">
                         <div className={`w-9 h-9 rounded-full ${cust.avatarColor} flex items-center justify-center text-white font-bold text-[14px] shadow-lg`}>
-                          {cust.name.split(' ').map(n => n[0]).join('')}
+                          {cust.name.split(' ').map(n => n[0]).join('').slice(0, 2) || '?'}
                         </div>
-                        <div>
-                          <div className="text-[14px] font-bold text-white">{cust.name}</div>
-                          <div className="text-[12px] text-[#888]">{cust.email}</div>
+                        <div className="min-w-0">
+                          <div className="text-[14px] font-bold text-white truncate max-w-[220px]">
+                            {isPhoneOnlyName(cust) ? "Phone customer" : cust.name}
+                          </div>
+                          <div className="text-[12px] text-[#888] truncate max-w-[220px]">
+                            {cust.email || cust.phone || "No contact info"}
+                          </div>
                         </div>
                       </div>
+                    </td>
+                    <td className="px-6 py-5">
+                      <div className="flex flex-col gap-1 text-[12px]">
+                        {cust.email && (
+                          <div className="flex items-center gap-1.5 text-[#aaa]">
+                            <Mail className="w-3 h-3 text-[#666]" />
+                            <span className="truncate max-w-[200px]">{cust.email}</span>
+                          </div>
+                        )}
+                        {cust.phone && (
+                          <div className="flex items-center gap-1.5 text-[#aaa]">
+                            <Phone className="w-3 h-3 text-[#666]" />
+                            <span>{cust.phone}</span>
+                          </div>
+                        )}
+                        {!cust.email && !cust.phone && <span className="text-[#666]">—</span>}
+                      </div>
+                    </td>
+                    <td className="px-6 py-5">
+                      <div className="text-[12px] text-[#aaa]">{formatJoined(cust.createdAt)}</div>
                     </td>
                     <td className="px-6 py-5">
                       {cust.isOnline ? (
@@ -240,17 +293,73 @@ export default function Customers() {
                       <div className="text-[14px] font-semibold text-white">{cust.orders_count}</div>
                     </td>
                     <td className="px-6 py-5">
-                      <div className="text-[14px] font-mono font-bold text-white">${cust.total_spent.toFixed(2)}</div>
+                      <div className="text-[14px] font-mono font-bold text-white">₹{cust.total_spent.toFixed(2)}</div>
                     </td>
                     <td className="px-6 py-5 text-right">
-                      <button className="text-[#888] hover:text-white transition-colors opacity-0 group-hover:opacity-100">
-                        <MoreHorizontal className="w-5 h-5" />
-                      </button>
+                      <ChevronRight className="w-4 h-4 text-[#666] group-hover:text-white transition-colors ml-auto" />
                     </td>
                   </tr>
                 ))}
+                {filteredCustomers.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center text-[#666] text-[13px]">
+                      No customers match your search.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
+
+            {/* ── MOBILE CARD LIST (< md) ── */}
+            <div className="md:hidden divide-y divide-white/5">
+              {filteredCustomers.map((cust) => (
+                <button
+                  key={cust.id}
+                  onClick={() => setSelectedCustomerId(cust.id)}
+                  className="w-full text-left p-4 hover:bg-white/[0.03] transition-colors flex items-start gap-3"
+                >
+                  <div className={`w-10 h-10 rounded-full ${cust.avatarColor} flex items-center justify-center text-white font-bold text-[14px] shadow-lg flex-shrink-0`}>
+                    {cust.name.split(' ').map(n => n[0]).join('').slice(0, 2) || '?'}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <div className="text-[14px] font-bold text-white truncate">
+                        {isPhoneOnlyName(cust) ? "Phone customer" : cust.name}
+                      </div>
+                      {cust.isOnline && (
+                        <span className="flex-shrink-0 flex items-center gap-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">
+                          <div className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" />
+                          Online
+                        </span>
+                      )}
+                    </div>
+                    {cust.email && (
+                      <div className="flex items-center gap-1.5 text-[12px] text-[#aaa] truncate mb-0.5">
+                        <Mail className="w-3 h-3 text-[#666] flex-shrink-0" />
+                        <span className="truncate">{cust.email}</span>
+                      </div>
+                    )}
+                    {cust.phone && (
+                      <div className="flex items-center gap-1.5 text-[12px] text-[#aaa] mb-0.5">
+                        <Phone className="w-3 h-3 text-[#666] flex-shrink-0" />
+                        {cust.phone}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-3 mt-2 text-[11px] text-[#666]">
+                      <span><span className="text-white font-semibold">{cust.orders_count}</span> orders</span>
+                      <span className="font-mono"><span className="text-white font-semibold">₹{cust.total_spent.toFixed(2)}</span></span>
+                      <span className="ml-auto">{formatJoined(cust.createdAt)}</span>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#666] flex-shrink-0 mt-1" />
+                </button>
+              ))}
+              {filteredCustomers.length === 0 && (
+                <div className="px-6 py-12 text-center text-[#666] text-[13px]">
+                  No customers match your search.
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -322,6 +431,15 @@ export default function Customers() {
         .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
       `}} />
+
+      {/* Drawer that opens when a customer row/card is clicked. Shows
+          full profile (email, phone, address, joined date), orders, and
+          email history. Uses createPortal so it floats over the layout. */}
+      <CustomerDetailDrawer
+        isOpen={selectedCustomerId !== null}
+        onClose={() => setSelectedCustomerId(null)}
+        userId={selectedCustomerId}
+      />
     </div>
   );
 }

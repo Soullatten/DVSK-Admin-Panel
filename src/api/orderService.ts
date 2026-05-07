@@ -117,10 +117,26 @@ export const orderService = {
     return res.data?.data ?? null;
   },
 
-  updateStatus: async (id: string, status: string): Promise<ApiOrder | null> => {
+  updateStatus: async (id: string, status: string, adminNotes?: string): Promise<ApiOrder | null> => {
     const res = await apiClient.put<ApiEnvelope<ApiOrder>>(
       `/orders/admin/${id}/status`,
-      { status }
+      { status, ...(adminNotes && { adminNotes }) }
+    );
+    return res.data?.data ?? null;
+  },
+
+  // Set the courier name + tracking number on an order. The backend
+  // automatically flips status to SHIPPED and fires order:tracking:updated
+  // + order:status:updated socket events so the storefront's tracking
+  // page refreshes for the customer in real-time.
+  updateTracking: async (
+    id: string,
+    shippingProvider: string,
+    trackingNumber: string
+  ): Promise<ApiOrder | null> => {
+    const res = await apiClient.put<ApiEnvelope<ApiOrder>>(
+      `/orders/admin/${id}/tracking`,
+      { shippingProvider, trackingNumber }
     );
     return res.data?.data ?? null;
   },

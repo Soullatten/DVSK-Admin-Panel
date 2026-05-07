@@ -32,10 +32,35 @@ export interface ApiPurchaseOrder {
   lat?: number | null;
   lng?: number | null;
   notes?: string | null;
+  // Shipment details (set by admin)
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  dispatchedAt?: string | null;
+  weight?: string | null;
+  shipmentNotes?: string | null;
   createdAt: string;
   updatedAt: string;
   deliveredAt?: string | null;
   lineItems?: ApiPurchaseOrderLineItem[];
+}
+
+// Body the admin sends when patching a PO. All fields optional —
+// only the keys that are present will be updated; sending an empty
+// string clears that field.
+export interface UpdatePurchaseOrderInput {
+  supplier?: string;
+  city?: string;
+  country?: string;
+  amount?: number;
+  currency?: string;
+  itemsLabel?: string;
+  eta?: string;
+  notes?: string;
+  carrier?: string;
+  trackingNumber?: string;
+  dispatchedAt?: string;
+  weight?: string;
+  shipmentNotes?: string;
 }
 
 interface Envelope<T> {
@@ -74,6 +99,16 @@ export const purchaseOrderService = {
     const res = await apiClient.put<Envelope<ApiPurchaseOrder>>(
       `/admin/purchase-orders/${id}/status`,
       { status }
+    );
+    return res.data?.data ?? null;
+  },
+
+  // Patch any combination of fields on an existing PO. Used by the
+  // shipment details editor in the admin panel.
+  update: async (id: string, payload: UpdatePurchaseOrderInput): Promise<ApiPurchaseOrder | null> => {
+    const res = await apiClient.put<Envelope<ApiPurchaseOrder>>(
+      `/admin/purchase-orders/${id}`,
+      payload
     );
     return res.data?.data ?? null;
   },

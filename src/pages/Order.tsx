@@ -23,6 +23,7 @@ import toast from "react-hot-toast";
 import type { Socket } from "socket.io-client";
 import { orderService } from "../api/orderService";
 import type { ApiOrder, OrderStatsSummary, StatsPeriod } from "../api/orderService";
+import EmailsTab from "../components/EmailsTab";
 import { connectLiveFeed } from "../lib/liveSocket";
 import { motion } from "framer-motion";
 
@@ -135,6 +136,9 @@ export default function Order() {
 
   const [detailOrder, setDetailOrder] = useState<ApiOrder | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  // Tab state: "orders" shows the existing list, "emails" shows the EmailsTab
+  // (composer + email-log history). Original Orders view is untouched.
+  const [activeTab, setActiveTab] = useState<"orders" | "emails">("orders");
 
   const openOrderDetail = async (orderId: string) => {
     setDetailLoading(true);
@@ -274,15 +278,50 @@ export default function Order() {
     <div className="min-h-full p-6 lg:p-8 max-w-[1200px] mx-auto text-[#ececec]">
       
       {/* ── HEADER ── */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-[24px] font-bold text-white tracking-tight">Orders</h1>
           <p className="text-[14px] text-[#888] mt-1">Manage and track your recent sales.</p>
         </div>
-        <button className="bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-xl text-[14px] font-medium transition-colors shadow-[0_0_15px_rgba(168,85,247,0.25)] flex items-center gap-2">
-          Export CSV <ArrowUpRight className="w-4 h-4" />
+        {activeTab === "orders" && (
+          <button className="bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-xl text-[14px] font-medium transition-colors shadow-[0_0_15px_rgba(168,85,247,0.25)] flex items-center gap-2">
+            Export CSV <ArrowUpRight className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {/* ── TAB SWITCHER ── */}
+      <div className="flex items-center gap-1 mb-8 border-b border-white/10">
+        <button
+          onClick={() => setActiveTab("orders")}
+          className={`relative px-4 py-2.5 text-[13px] font-bold transition-colors ${
+            activeTab === "orders" ? "text-white" : "text-[#666] hover:text-[#bbb]"
+          }`}
+        >
+          Orders
+          {activeTab === "orders" && (
+            <div className="absolute bottom-[-1px] left-0 right-0 h-0.5 bg-purple-500 rounded-full" />
+          )}
+        </button>
+        <button
+          onClick={() => setActiveTab("emails")}
+          className={`relative px-4 py-2.5 text-[13px] font-bold transition-colors flex items-center gap-2 ${
+            activeTab === "emails" ? "text-white" : "text-[#666] hover:text-[#bbb]"
+          }`}
+        >
+          <Mail className="w-3.5 h-3.5" />
+          Emails
+          {activeTab === "emails" && (
+            <div className="absolute bottom-[-1px] left-0 right-0 h-0.5 bg-purple-500 rounded-full" />
+          )}
         </button>
       </div>
+
+      {/* ── EMAILS TAB ── */}
+      {activeTab === "emails" && <EmailsTab />}
+
+      {/* ── ORDERS TAB (existing UI) ── */}
+      {activeTab === "orders" && <>
 
       {/* ── PREMIUM STATS BAR ── */}
       <div className="bg-[#111111] rounded-2xl border border-white/10 shadow-lg mb-8 flex flex-col md:flex-row overflow-visible">
@@ -659,6 +698,7 @@ export default function Order() {
           </>
         )}
       </AnimatePresence>
+      </>}
     </div>
   );
 }
