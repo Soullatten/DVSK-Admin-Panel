@@ -53,13 +53,19 @@ const isElectronFile =
   window.location.protocol === "file:" &&
   Boolean((window as unknown as { dvskApp?: unknown }).dvskApp);
 
-// You can override the backend URL at build time with VITE_API_URL.
+// Backend URL — set at build time via VITE_API_URL (.env / .env.production).
+// In production builds this points at the Render-hosted backend so the
+// packaged admin works without a local dev server. The fallback hits Render
+// too so even a missing/misconfigured .env still produces a working app.
 const ELECTRON_API_URL =
   (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ||
-  "http://localhost:5000/api";
+  "https://dvsk-backend.onrender.com/api";
+
+// Exported so other modules (e.g. liveSocket.ts) can derive the same host.
+export const API_BASE_URL = isElectronFile ? ELECTRON_API_URL : "/api";
 
 export const apiClient = axios.create({
-  baseURL: isElectronFile ? ELECTRON_API_URL : "/api",
+  baseURL: API_BASE_URL,
   withCredentials: true,
 });
 
