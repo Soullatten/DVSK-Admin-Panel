@@ -1,24 +1,33 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Building2, 
-  Handshake, 
-  Factory, 
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Building2,
+  Handshake,
+  Factory,
   Video, // Changed from Instagram to Video
-  Plus, 
-  Search, 
-  Play, 
-  Heart, 
-  MessageCircle, 
-  ExternalLink, 
-  X, 
-  Mail, 
+  Plus,
+  Search,
+  Play,
+  Heart,
+  MessageCircle,
+  ExternalLink,
+  X,
+  Mail,
   TrendingUp,
-  MapPin
+  MapPin,
+  ArrowRight,
+  Sparkles,
+  Activity,
+  Package,
+  Truck,
+  CheckCircle2,
+  ArrowUpRight
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { companiesApi } from '../api/marketingService';
 import { useAdminDataRefresh } from '../lib/useAdminDataRefresh';
+import CompanyDetailDrawer from '../components/CompanyDetailDrawer';
+import { purchaseOrderService, type ApiPurchaseOrder } from '../api/purchaseOrderService';
 
 // ── Types & Demo Data ──
 type TabType = 'sponsors' | 'suppliers' | 'reels';
@@ -47,9 +56,11 @@ interface Reel {
 
 export default function Companies() {
   const [liveData, setLiveData] = useState<any[]>([]);
+  const [allPurchaseOrders, setAllPurchaseOrders] = useState<ApiPurchaseOrder[]>([]);
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Pending' | 'Reviewing'>('All');
 
   // State
-  const [activeTab, setActiveTab] = useState<TabType>('sponsors');
+  const [activeTab, setActiveTab] = useState<TabType>('suppliers');
 
   const refresh = async (tab?: TabType) => {
     try {
@@ -64,6 +75,19 @@ export default function Companies() {
   useEffect(() => {
     refresh(activeTab);
   }, [activeTab]);
+
+  // Fetch purchase orders once so we can show per-supplier stats on each
+  // card (orders count + total value), plus aggregate KPIs at the top.
+  useEffect(() => {
+    (async () => {
+      try {
+        const list = await purchaseOrderService.list();
+        setAllPurchaseOrders(list);
+      } catch (err) {
+        console.warn('[Companies] PO fetch failed:', err);
+      }
+    })();
+  }, []);
 
   useAdminDataRefresh('companies', () => refresh(activeTab));
   const [searchQuery, setSearchQuery] = useState('');
@@ -103,113 +127,212 @@ export default function Companies() {
     setViewingProposal(null);
   };
 
+  // ─── Aggregate KPIs ────────────────────────────────────────────────────────
+  const kpis = useMemo(() => {
+    const totalPartners = liveData.length;
+    const activePartners = liveData.filter((c: any) => c.status === 'Active').length;
+    const inFlight = allPurchaseOrders.filter(
+      (po) => po.status === 'IN_TRANSIT' || po.status === 'PROCESSING' || po.status === 'CUSTOMS'
+    ).length;
+    const totalSpend = allPurchaseOrders.reduce((s, po) => s + Number(po.amount || 0), 0);
+    return { totalPartners, activePartners, inFlight, totalSpend };
+  }, [liveData, allPurchaseOrders]);
+
+  // Build a per-company stats map from POs so each card can show real numbers.
+  const statsByCompany = useMemo(() => {
+    const m = new Map<string, { orders: number; spend: number; lastAt: string | null }>();
+    for (const po of allPurchaseOrders) {
+      const key = (po.supplier || '').toLowerCase().trim();
+      if (!key) continue;
+      const cur = m.get(key) || { orders: 0, spend: 0, lastAt: null as string | null };
+      cur.orders += 1;
+      cur.spend += Number(po.amount || 0);
+      const t = po.updatedAt || po.createdAt;
+      if (t && (!cur.lastAt || t > cur.lastAt)) cur.lastAt = t;
+      m.set(key, cur);
+    }
+    return m;
+  }, [allPurchaseOrders]);
+
+  const statsFor = (name?: string) =>
+    statsByCompany.get((name || '').toLowerCase().trim()) || { orders: 0, spend: 0, lastAt: null as string | null };
+
+  const filteredCompanies = useMemo(() => {
+    return (Array.isArray(liveData) ? liveData : [])
+      .filter((c: any) => statusFilter === 'All' || c?.status === statusFilter)
+      .filter((c: any) => c?.name?.toLowerCase?.()?.includes(searchQuery.toLowerCase()));
+  }, [liveData, statusFilter, searchQuery]);
+
   return (
     <div className="min-h-full font-sans text-[#ececec] p-6 lg:p-8 max-w-[1400px] mx-auto flex flex-col h-[calc(100vh-60px)] relative overflow-hidden">
-      
-      {/* ── HEADER ── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 shrink-0 gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center">
-            <Building2 className="w-5 h-5 text-orange-400" />
+
+      {/* ─── HERO HEADER ────────────────────────────────────────────────
+          Editorial title + KPI strip. Italic serif up top, tracked-caps
+          eyebrow, ambient orange glow under the icon block. */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+        className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-6 shrink-0"
+      >
+        <div className="flex items-center gap-4">
+          <div className="relative">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-orange-500/20 via-red-500/15 to-amber-500/10 border border-orange-500/30 flex items-center justify-center">
+              <Building2 className="w-5 h-5 text-orange-300" />
+            </div>
+            <div className="absolute -inset-2 -z-10 bg-orange-500/15 blur-2xl rounded-full" />
           </div>
           <div>
-            <h1 className="text-[24px] font-bold text-white tracking-tight">Partners & UGC</h1>
-            <p className="text-[14px] text-[#888] mt-1">Manage suppliers, brand sponsorships, and creator content.</p>
+            <p className="text-[10px] tracking-[0.4em] uppercase text-orange-300/70 mb-1">The Network</p>
+            <h1
+              className="text-white"
+              style={{ fontFamily: "'Cormorant Garamond', serif", fontStyle: "italic", fontSize: "32px", fontWeight: 300, lineHeight: 1 }}
+            >
+              Partners &amp; Suppliers
+            </h1>
+            <p className="text-[12px] text-[#888] mt-2 tracking-wide">The brands, factories, and creators behind every drop.</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <button 
+
+        <div className="flex items-center gap-2.5">
+          <div className="hidden md:flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/15">
+            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse" />
+            <span className="text-[11px] text-emerald-300 tracking-wider uppercase">Live</span>
+          </div>
+          <button
             onClick={() => setIsAddModalOpen(true)}
-            className="bg-orange-600 hover:bg-orange-500 text-white px-4 py-2 rounded-xl text-[14px] font-medium transition-colors shadow-[0_0_15px_rgba(249,115,22,0.25)] flex items-center gap-2"
+            className="group relative bg-gradient-to-br from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 text-white px-4 py-2.5 rounded-xl text-[13px] font-bold transition-all shadow-[0_8px_25px_-8px_rgba(249,115,22,0.5)] flex items-center gap-2"
           >
-            <Plus className="w-4 h-4" /> Add Partner
+            <Plus className="w-4 h-4" /> Add partner
           </button>
         </div>
+      </motion.div>
+
+      {/* ─── KPI STRIP ─── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6 shrink-0">
+        <KpiTile
+          icon={<Building2 className="w-3.5 h-3.5" />}
+          label="Total partners"
+          value={kpis.totalPartners}
+          tone="orange"
+          delay={0}
+        />
+        <KpiTile
+          icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+          label="Active"
+          value={kpis.activePartners}
+          tone="emerald"
+          delay={0.05}
+        />
+        <KpiTile
+          icon={<Truck className="w-3.5 h-3.5" />}
+          label="POs in flight"
+          value={kpis.inFlight}
+          tone="blue"
+          delay={0.1}
+        />
+        <KpiTile
+          icon={<TrendingUp className="w-3.5 h-3.5" />}
+          label="Spend (lifetime)"
+          value={kpis.totalSpend}
+          tone="purple"
+          format="currency"
+          delay={0.15}
+        />
       </div>
 
-      {/* ── CUSTOM TABS ── */}
-      <div className="flex items-center gap-2 bg-[#161616] border border-white/10 p-1.5 rounded-2xl w-fit mb-6 shrink-0">
-        {[
-          { id: 'sponsors', label: 'Sponsorships', icon: Handshake },
-          { id: 'suppliers', label: 'Suppliers & Mfg', icon: Factory },
-          { id: 'reels', label: 'UGC & Reels', icon: Video }, // Changed icon here
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id as TabType)}
-            className={`relative flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold transition-colors z-10 ${activeTab === tab.id ? 'text-white' : 'text-[#888] hover:text-white'}`}
-          >
-            <tab.icon className="w-4 h-4" /> {tab.label}
-            {activeTab === tab.id && (
-              <motion.div layoutId="activeTab" className="absolute inset-0 bg-[#222] border border-white/5 rounded-xl -z-10 shadow-lg" transition={{ type: "spring", stiffness: 400, damping: 30 }} />
-            )}
-          </button>
-        ))}
-      </div>
+      {/* ─── TABS + FILTERS ─── */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5 shrink-0">
+        <div className="flex items-center gap-1 bg-[#0e0e0e] border border-white/[0.06] p-1 rounded-xl w-fit">
+          {[
+            { id: 'suppliers' as TabType, label: 'Suppliers', icon: Factory, tint: '#fb923c' },
+            { id: 'sponsors'  as TabType, label: 'Sponsors',  icon: Handshake, tint: '#60a5fa' },
+            { id: 'reels'     as TabType, label: 'UGC & Reels', icon: Video, tint: '#a78bfa' },
+          ].map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative flex items-center gap-2 px-4 py-2 rounded-lg text-[12.5px] font-medium transition-colors z-10 ${
+                  active ? 'text-white' : 'text-[#888] hover:text-white'
+                }`}
+              >
+                <tab.icon className="w-3.5 h-3.5" /> {tab.label}
+                {active && (
+                  <motion.div
+                    layoutId="activeTab"
+                    className="absolute inset-0 rounded-lg -z-10"
+                    style={{ background: `${tab.tint}1A`, border: `1px solid ${tab.tint}33` }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
 
-      {/* ── TAB CONTENT: SPONSORS OR SUPPLIERS ── */}
-      {(activeTab === 'sponsors' || activeTab === 'suppliers') && (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-[#111111] rounded-2xl border border-white/10 shadow-lg overflow-hidden flex-1 flex flex-col">
-          <div className="p-5 border-b border-white/10 bg-[#161616] flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
-            <h2 className="text-[15px] font-semibold text-white">
-              {activeTab === 'sponsors' ? 'Inbound Sponsorship Proposals' : 'Active Manufacturing Partners'}
-            </h2>
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#666] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input 
-                type="text" 
-                placeholder="Search companies..." 
+        {(activeTab === 'suppliers' || activeTab === 'sponsors') && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {(['All', 'Active', 'Pending', 'Reviewing'] as const).map((f) => {
+              const active = statusFilter === f;
+              return (
+                <button
+                  key={f}
+                  onClick={() => setStatusFilter(f)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-medium tracking-wider uppercase transition-all border ${
+                    active
+                      ? 'bg-white text-black border-white shadow-[0_0_18px_-4px_rgba(255,255,255,0.4)]'
+                      : 'bg-transparent text-[#888] border-white/10 hover:text-white hover:border-white/25'
+                  }`}
+                >
+                  {f}
+                </button>
+              );
+            })}
+            <div className="relative ml-2">
+              <Search className="w-3.5 h-3.5 text-[#555] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search by name…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="bg-[#1a1a1a] border border-white/10 text-white text-[13px] rounded-xl pl-9 pr-4 py-2 w-full sm:w-[250px] outline-none focus:border-orange-500/50"
+                className="bg-[#0e0e0e] border border-white/[0.06] text-white text-[12px] rounded-full pl-9 pr-4 py-1.5 w-[220px] outline-none focus:border-orange-500/40 transition-colors"
               />
             </div>
           </div>
-          
-          <div className="overflow-y-auto custom-scrollbar flex-1 p-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {(Array.isArray(liveData) ? liveData : [])
-                .filter((c: any) => c?.name?.toLowerCase()?.includes(searchQuery.toLowerCase()))
-                .map((company: any) => (
-                <div key={company.id} className="bg-white/5 border border-white/10 rounded-2xl p-5 hover:bg-white/10 transition-all group">
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500/20 to-red-500/20 border border-orange-500/30 flex items-center justify-center text-orange-400 font-bold">
-                        {company.name.charAt(0)}
-                      </div>
-                      <div>
-                        <h3 className="text-[15px] font-bold text-white">{company.name}</h3>
-                        <span className="text-[11px] text-[#888] bg-[#1a1a1a] px-2 py-0.5 rounded-md border border-white/5">{company.type}</span>
-                      </div>
-                    </div>
-                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md border ${
-                      company.status === 'Active' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 
-                      company.status === 'Reviewing' ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' : 
-                      'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
-                    }`}>
-                      {company.status}
-                    </span>
-                  </div>
-                  
-                  <div className="space-y-2 mb-6">
-                    <div className="flex items-center gap-2 text-[13px] text-[#888]"><Mail className="w-4 h-4"/> {company.contact}</div>
-                    <div className="flex items-center gap-2 text-[13px] text-[#888]"><MapPin className="w-4 h-4"/> {company.location}</div>
-                    <div className="flex items-center gap-2 text-[13px] text-[#888]"><TrendingUp className="w-4 h-4"/> {activeTab === 'sponsors' ? 'Offer: ' : 'Terms: '} <strong className="text-white">{company.budgetOrTerms}</strong></div>
-                  </div>
+        )}
+      </div>
 
-                  {activeTab === 'sponsors' ? (
-                    <button onClick={() => setViewingProposal(company)} className="w-full bg-[#1a1a1a] border border-white/10 text-white text-[13px] font-bold py-2.5 rounded-xl hover:bg-orange-500 hover:border-orange-500 transition-colors">
-                      Review Proposal
-                    </button>
-                  ) : (
-                    <button onClick={() => toast.success(`Viewing orders for ${company.name}`)} className="w-full bg-[#1a1a1a] border border-white/10 text-white text-[13px] font-bold py-2.5 rounded-xl hover:bg-white/5 transition-colors">
-                      View Active Orders
-                    </button>
-                  )}
-                </div>
+      {/* ─── TAB CONTENT: SUPPLIERS / SPONSORS GRID ─── */}
+      {(activeTab === 'sponsors' || activeTab === 'suppliers') && (
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="overflow-y-auto custom-scrollbar flex-1"
+        >
+          {filteredCompanies.length === 0 ? (
+            <EmptyPartners
+              isSponsor={activeTab === 'sponsors'}
+              onAdd={() => setIsAddModalOpen(true)}
+              filtered={!!searchQuery || statusFilter !== 'All'}
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pr-1 pb-6">
+              {filteredCompanies.map((company: any, idx: number) => (
+                <PartnerCard
+                  key={company.id}
+                  company={company}
+                  index={idx}
+                  isSponsor={activeTab === 'sponsors'}
+                  stats={statsFor(company.name)}
+                  onClick={() => setViewingProposal({ ...company, category: activeTab === 'sponsors' ? 'SPONSOR' : 'SUPPLIER' })}
+                />
               ))}
             </div>
-          </div>
+          )}
         </motion.div>
       )}
 
@@ -326,36 +449,19 @@ export default function Companies() {
         )}
       </AnimatePresence>
 
-      {/* ── MODAL: VIEW PROPOSAL ── */}
-      <AnimatePresence>
-        {viewingProposal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="bg-[#111111] border border-white/10 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
-              <div className="p-8 text-center border-b border-white/10 relative">
-                <button onClick={() => setViewingProposal(null)} className="absolute top-4 right-4 text-[#888] hover:text-white bg-white/5 rounded-full p-1"><X className="w-5 h-5" /></button>
-                <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-500/20 to-purple-500/20 border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold text-[28px] mx-auto mb-4">
-                  {viewingProposal.name.charAt(0)}
-                </div>
-                <h2 className="text-[22px] font-bold text-white mb-1">{viewingProposal.name}</h2>
-                <div className="text-[13px] text-blue-400 font-bold uppercase tracking-wider">{viewingProposal.type}</div>
-              </div>
-              <div className="p-6 space-y-4 bg-[#161616]">
-                <div className="bg-[#111] border border-white/10 rounded-xl p-4 flex justify-between items-center">
-                  <span className="text-[13px] text-[#888]">Proposed Budget</span>
-                  <span className="text-[15px] font-bold text-white">{viewingProposal.budgetOrTerms}</span>
-                </div>
-                <div className="bg-[#111] border border-white/10 rounded-xl p-4 flex justify-between items-center">
-                  <span className="text-[13px] text-[#888]">Contact Email</span>
-                  <span className="text-[13px] font-semibold text-white">{viewingProposal.contact}</span>
-                </div>
-                <button onClick={handleAcceptProposal} className="w-full bg-blue-600 hover:bg-blue-500 text-white text-[14px] font-bold py-3.5 rounded-xl shadow-[0_0_20px_rgba(37,99,235,0.3)] mt-4 transition-all">
-                  Approve & Draft Contract
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* ── COMPANY DETAIL DRAWER (replaces the old read-only modal).
+            Lets the admin actually operate: view linked POs, advance their
+            status, log internal notes, email the partner, change company
+            status — all in one slide-over. */}
+      <CompanyDetailDrawer
+        company={viewingProposal as any}
+        onClose={() => setViewingProposal(null)}
+        onUpdated={(c) => {
+          setLiveData((prev) =>
+            prev.map((row: any) => (row.id === (c as any).id ? { ...row, status: (c as any).status } : row))
+          );
+        }}
+      />
 
       {/* ── MODAL: VIEW REEL PLAYER ── */}
       <AnimatePresence>
@@ -425,6 +531,236 @@ export default function Companies() {
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
       `}} />
+    </div>
+  );
+}
+
+// ─── Animated counter that springs from 0 to the target on mount ─────────
+function AnimatedNumber({ value, format }: { value: number; format?: 'currency' | 'plain' }) {
+  const mv = useMotionValue(0);
+  const spring = useSpring(mv, { stiffness: 90, damping: 18, mass: 0.6 });
+  const display = useTransform(spring, (v) =>
+    format === 'currency'
+      ? `₹${Math.round(v).toLocaleString('en-IN')}`
+      : Math.round(v).toLocaleString('en-IN')
+  );
+  useEffect(() => {
+    mv.set(value);
+  }, [value, mv]);
+  return <motion.span>{display}</motion.span>;
+}
+
+// ─── KPI tile ────────────────────────────────────────────────────────────
+function KpiTile({
+  icon, label, value, tone, format, delay = 0,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  tone: 'orange' | 'emerald' | 'blue' | 'purple';
+  format?: 'currency' | 'plain';
+  delay?: number;
+}) {
+  const map: Record<typeof tone, { ring: string; bg: string; text: string }> = {
+    orange:  { ring: 'border-orange-500/15',  bg: 'bg-orange-500/[0.04]',  text: 'text-orange-300' },
+    emerald: { ring: 'border-emerald-500/15', bg: 'bg-emerald-500/[0.04]', text: 'text-emerald-300' },
+    blue:    { ring: 'border-blue-500/15',    bg: 'bg-blue-500/[0.04]',    text: 'text-blue-300' },
+    purple:  { ring: 'border-purple-500/15',  bg: 'bg-purple-500/[0.04]',  text: 'text-purple-300' },
+  };
+  const cls = map[tone];
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, delay, ease: [0.16, 1, 0.3, 1] }}
+      className={`rounded-2xl border ${cls.ring} ${cls.bg} p-4 relative overflow-hidden`}
+    >
+      <div className={`absolute -right-6 -top-6 w-24 h-24 rounded-full blur-2xl ${cls.bg}`} />
+      <div className={`flex items-center gap-2 ${cls.text} mb-2`}>
+        {icon}
+        <span className="text-[10px] tracking-[0.22em] uppercase">{label}</span>
+      </div>
+      <div className="text-[26px] font-bold text-white tracking-tight">
+        <AnimatedNumber value={value} format={format} />
+      </div>
+    </motion.div>
+  );
+}
+
+// ─── Partner card — premium card with cursor spotlight + live stats ──────
+function PartnerCard({
+  company,
+  index,
+  isSponsor,
+  stats,
+  onClick,
+}: {
+  company: any;
+  index: number;
+  isSponsor: boolean;
+  stats: { orders: number; spend: number; lastAt: string | null };
+  onClick: () => void;
+}) {
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  const tone = isSponsor
+    ? { ring: 'border-blue-500/15',    bg: 'bg-blue-500/[0.03]',    avatar: 'from-blue-500/25 to-indigo-500/15 border-blue-500/30 text-blue-300', glow: 'rgba(96,165,250,0.18)' }
+    : { ring: 'border-orange-500/15',  bg: 'bg-orange-500/[0.03]',  avatar: 'from-orange-500/25 to-amber-500/15 border-orange-500/30 text-orange-300', glow: 'rgba(251,146,60,0.18)' };
+
+  const statusBadge =
+    company.status === 'Active'    ? { c: 'text-emerald-300', b: 'bg-emerald-500/10', o: 'border-emerald-500/20', dot: '#34d399' } :
+    company.status === 'Reviewing' ? { c: 'text-blue-300',    b: 'bg-blue-500/10',    o: 'border-blue-500/20',    dot: '#60a5fa' } :
+                                     { c: 'text-amber-300',   b: 'bg-amber-500/10',   o: 'border-amber-500/20',   dot: '#fbbf24' };
+
+  // Cursor spotlight — tracks mouse, writes to CSS vars on the card.
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--cx', `${e.clientX - r.left}px`);
+    e.currentTarget.style.setProperty('--cy', `${e.clientY - r.top}px`);
+  };
+
+  const fmtLast = (iso: string | null) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    const diff = Date.now() - d.getTime();
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    if (days < 1) return 'today';
+    if (days === 1) return 'yesterday';
+    if (days < 30) return `${days}d ago`;
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  };
+
+  return (
+    <motion.div
+      ref={cardRef}
+      initial={{ opacity: 0, y: 18 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, delay: index * 0.04, ease: [0.16, 1, 0.3, 1] }}
+      onClick={onClick}
+      onMouseMove={handleMouseMove}
+      className={`partner-card relative rounded-2xl border ${tone.ring} ${tone.bg} p-5 cursor-pointer overflow-hidden group transition-all duration-500 hover:-translate-y-1`}
+      style={{
+        // exposing tone glow so the ::after spotlight CSS uses it.
+        ['--card-glow' as any]: tone.glow,
+      }}
+    >
+      {/* Cursor spotlight */}
+      <div
+        className="absolute inset-0 pointer-events-none transition-opacity duration-500 opacity-0 group-hover:opacity-100"
+        style={{
+          background: 'radial-gradient(280px circle at var(--cx, 50%) var(--cy, 50%), var(--card-glow), transparent 65%)',
+        }}
+      />
+
+      {/* Top row — avatar + name + status */}
+      <div className="relative flex items-start justify-between gap-3 mb-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${tone.avatar} border flex items-center justify-center font-bold text-[16px] flex-shrink-0`}>
+            {(company.name || '?').charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-semibold text-white truncate">{company.name}</h3>
+            {company.type && (
+              <span className="text-[10px] text-[#888] tracking-wide uppercase">{company.type}</span>
+            )}
+          </div>
+        </div>
+
+        <div className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[9px] font-bold uppercase tracking-[0.18em] border ${statusBadge.b} ${statusBadge.c} ${statusBadge.o} flex-shrink-0`}>
+          <span
+            className="w-1.5 h-1.5 rounded-full"
+            style={{
+              background: statusBadge.dot,
+              boxShadow: company.status === 'Active' ? `0 0 8px ${statusBadge.dot}` : 'none',
+            }}
+          />
+          {company.status}
+        </div>
+      </div>
+
+      {/* Meta lines */}
+      <div className="relative space-y-1.5 mb-4">
+        <div className="flex items-center gap-2 text-[11.5px] text-[#888]">
+          <Mail className="w-3 h-3 text-[#555] flex-shrink-0" />
+          <span className="truncate">{company.contact || 'No email on file'}</span>
+        </div>
+        <div className="flex items-center gap-2 text-[11.5px] text-[#888]">
+          <MapPin className="w-3 h-3 text-[#555] flex-shrink-0" />
+          <span className="truncate">{company.location || '—'}</span>
+        </div>
+        {company.budgetOrTerms && (
+          <div className="flex items-start gap-2 text-[11.5px] text-[#bbb] pt-1">
+            <TrendingUp className="w-3 h-3 text-[#555] flex-shrink-0 mt-0.5" />
+            <span className="line-clamp-1">
+              <span className="text-[#666] mr-1">{isSponsor ? 'Offer:' : 'Terms:'}</span>
+              {company.budgetOrTerms}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Stats row — real PO data for suppliers */}
+      {!isSponsor && (
+        <div className="relative grid grid-cols-3 gap-2 mb-4 pt-3 border-t border-white/[0.06]">
+          <Stat icon={<Package className="w-3 h-3" />} label="POs"    value={stats.orders.toString()} />
+          <Stat icon={<TrendingUp className="w-3 h-3" />} label="Spend"  value={stats.spend > 0 ? `₹${(stats.spend / 1000).toFixed(1)}k` : '₹0'} />
+          <Stat icon={<Activity className="w-3 h-3" />} label="Last"   value={fmtLast(stats.lastAt)} />
+        </div>
+      )}
+
+      {/* Open drawer CTA */}
+      <button
+        onClick={(e) => { e.stopPropagation(); onClick(); }}
+        className="relative w-full bg-[#0e0e0e] border border-white/[0.08] text-white text-[12px] font-medium py-2.5 rounded-xl hover:bg-white/[0.04] hover:border-white/[0.18] transition-colors flex items-center justify-center gap-2 group/cta"
+      >
+        {isSponsor ? 'Review proposal' : 'Open operations'}
+        <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover/cta:translate-x-0.5 group-hover/cta:-translate-y-0.5" />
+      </button>
+    </motion.div>
+  );
+}
+
+function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-1 text-[#555]">
+        {icon}
+        <span className="text-[9px] tracking-[0.18em] uppercase">{label}</span>
+      </div>
+      <span className="text-[12px] text-white font-medium truncate" title={value}>{value}</span>
+    </div>
+  );
+}
+
+// ─── Empty state ─────────────────────────────────────────────────────────
+function EmptyPartners({ isSponsor, onAdd, filtered }: { isSponsor: boolean; onAdd: () => void; filtered: boolean }) {
+  return (
+    <div className="bg-[#0e0e0e] border border-white/[0.06] rounded-2xl p-12 text-center mt-2">
+      <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-orange-500/15 to-amber-500/10 border border-orange-500/20 flex items-center justify-center">
+        <Sparkles className="w-5 h-5 text-orange-300" />
+      </div>
+      <h3 className="text-[15px] font-semibold text-white mb-1.5">
+        {filtered
+          ? 'No partners match this view'
+          : isSponsor
+            ? 'No sponsor proposals yet'
+            : 'Build your supplier network'}
+      </h3>
+      <p className="text-[12px] text-[#666] mb-5 max-w-md mx-auto">
+        {filtered
+          ? 'Loosen the filters or clear the search to see more partners.'
+          : isSponsor
+            ? 'When a brand or creator pitches a partnership, it lands here.'
+            : 'Add your fabric mill, packaging house, screen printer, or 3PL — start tracking POs.'}
+      </p>
+      {!filtered && (
+        <button
+          onClick={onAdd}
+          className="bg-orange-600 hover:bg-orange-500 text-white px-4 py-2 rounded-lg text-[12px] font-semibold inline-flex items-center gap-2 transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" /> Add first {isSponsor ? 'sponsor' : 'supplier'}
+        </button>
+      )}
     </div>
   );
 }

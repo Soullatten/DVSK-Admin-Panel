@@ -43,6 +43,14 @@ export const productService = {
     const response = await apiClient.delete(`/products/${productId}/images/${imageId}`);
     return response.data;
   },
+
+  // One-shot AI classifier — runs Groq across the whole catalog and
+  // fills `productType` on each product. Used to backfill after a deploy
+  // or to re-classify after bulk description edits.
+  classifyAll: async (): Promise<{ total: number; updated: number; skipped: number }> => {
+    const res = await apiClient.post(`/products/admin/classify-all`);
+    return (res.data as any)?.data ?? res.data;
+  },
 };
 
 export const createProduct = (payload: {

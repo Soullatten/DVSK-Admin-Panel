@@ -93,12 +93,48 @@ export default function Markets() {
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [searchQuery, setSearchQuery] = useState('');
   
-  // Data State
-  const [markets, setMarkets] = useState<Market[]>([]);
+  // Data State — persisted to localStorage so navigating away and coming
+  // back doesn't lose anything the admin just created. liveData from the
+  // backend only seeds the FIRST render (empty cache); after that the
+  // local edits are the source of truth.
+  const LS_MARKETS_KEY = 'dvsk:admin:globalMarkets';
+  const LS_DISMISSED_KEY = 'dvsk:admin:globalMarkets:dismissed';
+  const [markets, setMarkets] = useState<Market[]>(() => {
+    try {
+      const raw = localStorage.getItem(LS_MARKETS_KEY);
+      if (raw) return JSON.parse(raw) as Market[];
+    } catch {}
+    return [];
+  });
+  const [suggestions, setSuggestions] = useState(() => {
+    try {
+      const dismissed = JSON.parse(localStorage.getItem(LS_DISMISSED_KEY) || '[]') as string[];
+      return INITIAL_SUGGESTIONS.filter((s) => !dismissed.includes(s.id));
+    } catch {
+      return INITIAL_SUGGESTIONS;
+    }
+  });
+
+  // Seed from backend only if local cache is empty — preserves user edits.
   useEffect(() => {
-    setMarkets(Array.isArray(liveData) ? (liveData as unknown as Market[]) : []);
+    if (markets.length === 0 && Array.isArray(liveData) && liveData.length > 0) {
+      setMarkets(liveData as unknown as Market[]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveData]);
-  const [suggestions, setSuggestions] = useState(INITIAL_SUGGESTIONS);
+
+  // Persist every change.
+  useEffect(() => {
+    try { localStorage.setItem(LS_MARKETS_KEY, JSON.stringify(markets)); } catch {}
+  }, [markets]);
+
+  useEffect(() => {
+    try {
+      const stillVisible = new Set(suggestions.map((s) => s.id));
+      const dismissed = INITIAL_SUGGESTIONS.filter((s) => !stillVisible.has(s.id)).map((s) => s.id);
+      localStorage.setItem(LS_DISMISSED_KEY, JSON.stringify(dismissed));
+    } catch {}
+  }, [suggestions]);
   
   // Modal States
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);

@@ -3,38 +3,37 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 
-/* ─── Global dark scrollbar (matches admin theme) ───────────────────────── */
+/* ─── GOALS PAGE TEST (2026-06-07): hide ALL native scrollbars ─────────────
+   Removes the white/pale scrollbar line app-wide. Scrolling still works via
+   wheel/trackpad + Lenis. To restore the old dark scrollbar, revert this block.
+   (Original used width:10px with an rgba(255,255,255,0.08) thumb — that faint
+   thumb is the "white line" that showed at the window edge.) */
 *::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
 }
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-*::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-  transition: background 0.2s ease;
-}
-*::-webkit-scrollbar-thumb:hover {
-  background: rgba(168, 85, 247, 0.4);
-  background-clip: padding-box;
-  border: 2px solid transparent;
-}
-*::-webkit-scrollbar-thumb:active {
-  background: rgba(168, 85, 247, 0.6);
-  background-clip: padding-box;
-  border: 2px solid transparent;
-}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-thumb,
 *::-webkit-scrollbar-corner {
-  background: transparent;
+  background: transparent !important;
 }
-/* Firefox */
+/* Firefox + legacy IE/Edge */
 * {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+html,
+body,
+#root {
+  scrollbar-width: none !important;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
 }
 
 /* ─── Window dragging (for the frameless Electron window) ───────────────── */

@@ -259,12 +259,20 @@ export default function Segments() {
                 <tr>
                   <th className="px-6 py-4 text-[12px] font-bold text-[#666] uppercase tracking-wider w-10">
                      {/* Select All Checkbox */}
-                     <input 
-                       type="checkbox" 
-                       checked={filteredSegments.length > 0 && selectedIds.size === filteredSegments.length}
-                       onChange={toggleSelectAll}
-                       className="rounded border-white/20 bg-transparent accent-indigo-500 cursor-pointer w-4 h-4" 
-                     />
+                     <button
+                       type="button"
+                       onClick={toggleSelectAll}
+                       className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
+                         filteredSegments.length > 0 && selectedIds.size === filteredSegments.length
+                           ? 'bg-indigo-500 border-indigo-500 text-white'
+                           : 'bg-transparent border-white/20 hover:border-white/40'
+                       }`}
+                       aria-label="Select all"
+                     >
+                       {filteredSegments.length > 0 && selectedIds.size === filteredSegments.length && (
+                         <svg viewBox="0 0 12 12" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M2.5 6.5l2.5 2.5 4.5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                       )}
+                     </button>
                   </th>
                   <th className="px-6 py-4 text-[12px] font-bold text-[#666] uppercase tracking-wider">Segment Name</th>
                   <th className="px-6 py-4 text-[12px] font-bold text-[#666] uppercase tracking-wider w-[250px]">Audience Size</th>
@@ -279,12 +287,20 @@ export default function Segments() {
                   return (
                     <tr key={segment.id} className={`hover:bg-white/[0.03] transition-colors group cursor-pointer ${isSelected ? 'bg-indigo-500/5' : ''}`} onClick={() => setViewingSegment(segment)}>
                       <td className="px-6 py-5" onClick={(e) => e.stopPropagation()}>
-                        <input 
-                          type="checkbox" 
-                          checked={isSelected}
-                          onChange={(e) => toggleSelect(e as any, segment.id)}
-                          className="rounded border-white/20 bg-transparent accent-indigo-500 cursor-pointer w-4 h-4" 
-                        />
+                        <button
+                          type="button"
+                          onClick={(e) => toggleSelect(e as any, segment.id)}
+                          className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
+                            isSelected
+                              ? 'bg-indigo-500 border-indigo-500 text-white'
+                              : 'bg-transparent border-white/20 hover:border-white/40'
+                          }`}
+                          aria-label="Select segment"
+                        >
+                          {isSelected && (
+                            <svg viewBox="0 0 12 12" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M2.5 6.5l2.5 2.5 4.5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                          )}
+                        </button>
                       </td>
                       <td className="px-6 py-5">
                         <div className="flex items-center gap-3">

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Mail, Sparkles, Loader2, Send, Eye, AlertCircle, Users, Tag, Link2 } from "lucide-react";
+import { X, Mail, Sparkles, Loader2, Send, Eye, AlertCircle, Users, Tag, Link2, Check } from "lucide-react";
 import toast from "react-hot-toast";
 import { emailService, type EmailTemplate, type TemplateListResponse } from "../api/emailService";
 import { subscriberService } from "../api/subscriberService";
+import { productService } from "../api/productService";
 
 interface BroadcastEmailModalProps {
   isOpen: boolean;
@@ -55,6 +56,45 @@ export default function BroadcastEmailModal({
   const [vPromoCopy, setVPromoCopy] = useState<string>("");
   const [vShopUrl, setVShopUrl] = useState<string>("https://dvsk.shop/men");
 
+  // Featured-product picker — admin can hand-pick which products go into
+  // the new-drop email (up to 3 because the template lays them out in a row).
+  interface CatalogProduct {
+    id: string;
+    name: string;
+    slug?: string;
+    basePrice?: number | string;
+    salePrice?: number | string | null;
+    gender?: string;
+    images?: Array<{ url: string }>;
+  }
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([]);
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [productPickerOpen, setProductPickerOpen] = useState(false);
+  const [productSearch, setProductSearch] = useState("");
+
+  // Load the catalog the first time the modal opens.
+  useEffect(() => {
+    if (!isOpen || catalogProducts.length > 0) return;
+    (async () => {
+      try {
+        const res = await productService.listProducts({ limit: 100 });
+        const list =
+          (res as any)?.data?.products ??
+          (res as any)?.products ??
+          (res as any)?.data ??
+          [];
+        if (Array.isArray(list)) setCatalogProducts(list);
+      } catch (err) {
+        console.warn("[BroadcastModal] product list failed:", err);
+      }
+    })();
+  }, [isOpen, catalogProducts.length]);
+
+  const selectedProducts = useMemo(
+    () => catalogProducts.filter((p) => selectedProductIds.includes(p.id)),
+    [catalogProducts, selectedProductIds]
+  );
+
   // Templates that make sense for a broadcast — order-* templates require an
   // order context (totals, items, address) and would render with placeholder
   // junk if blasted to subscribers, so we hide them.
@@ -77,8 +117,26 @@ export default function BroadcastEmailModal({
     if (vShopUrl) v.shopUrl = vShopUrl;
     // The unsubscribe URL is per-subscriber, but for preview we show a sample.
     v.unsubscribeUrl = "https://dvsk.shop/unsubscribe?email=preview@dvsk.shop";
+
+    // Hand-picked products → shape matches what the new-drop Handlebars
+    // template iterates over: {{#each products}} … {{imageUrl}} {{name}}
+    // {{meta}} {{price}} {{shopUrl}} {{/each}}
+    if (selectedProducts.length > 0) {
+      v.products = selectedProducts.slice(0, 3).map((p) => ({
+        imageUrl: p.images?.[0]?.url || "",
+        name: p.name,
+        meta:
+          p.gender === "MEN" ? "Mens"
+          : p.gender === "WOMEN" ? "Womens"
+          : p.gender === "UNISEX" ? "Unisex"
+          : "DVSK",
+        price: `₹${Number(p.salePrice ?? p.basePrice ?? 0).toLocaleString("en-IN")}`,
+        shopUrl: p.slug ? `https://dvsk.shop/product/${p.slug}` : (vShopUrl || "https://dvsk.shop"),
+      }));
+    }
+
     return v;
-  }, [vCollection, vPromoCode, vPromoCopy, vShopUrl]);
+  }, [vCollection, vPromoCode, vPromoCopy, vShopUrl, selectedProducts]);
 
   // Load template catalog when opened, default to first broadcast-friendly one
   useEffect(() => {
@@ -364,6 +422,124 @@ export default function BroadcastEmailModal({
                       />
                     </div>
                   </div>
+
+                  {/* Featured products — only shown for the new-drop template
+                      (the only one that renders a products array). Admin
+                      picks up to 3 real products from the live catalog. */}
+                  {activeKey === "new-drop" && (
+                    <div className="space-y-3 border-t border-white/5 pt-5">
+                      <div className="flex items-center justify-between">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#666]">
+                          Featured products (up to 3)
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setProductPickerOpen((v) => !v)}
+                          className="text-[10px] text-[#ffebab] hover:text-[#ffe199] uppercase tracking-wider"
+                        >
+                          {productPickerOpen ? "Done" : selectedProductIds.length > 0 ? "Edit" : "Pick products"}
+                        </button>
+                      </div>
+
+                      {/* Selected products row */}
+                      {selectedProducts.length > 0 && !productPickerOpen && (
+                        <div className="grid grid-cols-3 gap-2">
+                          {selectedProducts.map((p) => (
+                            <div key={p.id} className="relative rounded-lg overflow-hidden bg-[#0a0a0a] border border-white/10">
+                              <div className="aspect-[3/4] bg-[#161616]">
+                                {p.images?.[0]?.url ? (
+                                  <img src={p.images[0].url} alt={p.name} className="w-full h-full object-cover" />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-[#444] text-[9px] tracking-[0.25em] uppercase">No image</div>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedProductIds((prev) => prev.filter((id) => id !== p.id))}
+                                className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/60 hover:bg-black/80 text-white"
+                                aria-label="Remove product"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                              <div className="px-2 py-1.5">
+                                <p className="text-[10px] text-white truncate">{p.name}</p>
+                                <p className="text-[10px] text-[#666]">
+                                  ₹{Number(p.salePrice ?? p.basePrice ?? 0).toLocaleString("en-IN")}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Picker — collapsible list of catalog products */}
+                      {productPickerOpen && (
+                        <div className="bg-[#0a0a0a] border border-white/10 rounded-lg overflow-hidden">
+                          <div className="p-2 border-b border-white/5">
+                            <input
+                              type="text"
+                              value={productSearch}
+                              onChange={(e) => setProductSearch(e.target.value)}
+                              placeholder="Search products…"
+                              className="w-full bg-transparent text-[12px] text-white placeholder:text-[#555] outline-none px-2 py-1"
+                            />
+                          </div>
+                          <div className="max-h-[260px] overflow-y-auto">
+                            {catalogProducts
+                              .filter((p) => p.name.toLowerCase().includes(productSearch.toLowerCase()))
+                              .map((p) => {
+                                const checked = selectedProductIds.includes(p.id);
+                                const atLimit = selectedProductIds.length >= 3 && !checked;
+                                return (
+                                  <button
+                                    key={p.id}
+                                    type="button"
+                                    disabled={atLimit}
+                                    onClick={() =>
+                                      setSelectedProductIds((prev) =>
+                                        prev.includes(p.id)
+                                          ? prev.filter((id) => id !== p.id)
+                                          : [...prev, p.id]
+                                      )
+                                    }
+                                    className={`w-full flex items-center gap-2.5 px-3 py-2 border-b border-white/[0.03] last:border-b-0 text-left transition-colors ${
+                                      checked ? "bg-[#ffebab]/[0.06]" : atLimit ? "opacity-40 cursor-not-allowed" : "hover:bg-white/[0.02]"
+                                    }`}
+                                  >
+                                    <div className="w-8 h-10 rounded bg-[#161616] overflow-hidden flex-shrink-0">
+                                      {p.images?.[0]?.url && <img src={p.images[0].url} alt="" className="w-full h-full object-cover" />}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <p className="text-[12px] text-white truncate">{p.name}</p>
+                                      <p className="text-[10px] text-[#666]">
+                                        ₹{Number(p.salePrice ?? p.basePrice ?? 0).toLocaleString("en-IN")}
+                                        {p.gender && <span className="ml-2 text-[#555]">{p.gender}</span>}
+                                      </p>
+                                    </div>
+                                    <div
+                                      className={`w-4 h-4 rounded-full flex items-center justify-center transition-colors ${
+                                        checked ? "bg-[#ffebab] text-black" : "border border-white/15"
+                                      }`}
+                                    >
+                                      {checked && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            {catalogProducts.length === 0 && (
+                              <p className="px-3 py-6 text-center text-[11px] text-[#666]">Loading catalog…</p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {selectedProductIds.length === 0 && !productPickerOpen && (
+                        <p className="text-[10px] text-[#555]">
+                          No products selected — the email won't show a product row.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Recipient confirmation */}
                   <div className="bg-[#111] border border-[#ffebab]/20 rounded-xl p-3.5">

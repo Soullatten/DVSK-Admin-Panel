@@ -19,6 +19,16 @@ import { connectLiveFeed } from '../lib/liveSocket';
 type EmailStatus = 'Sent' | 'Not sent' | 'Scheduled' | 'AI Processing';
 type RecoveryStatus = 'Recovered' | 'Not recovered';
 
+interface CheckoutItem {
+  productId: string;
+  name: string;
+  image: string | null;
+  size?: string;
+  color?: string;
+  quantity: number;
+  unitPrice: number;
+}
+
 interface CheckoutOrder {
   id: string;
   date: string;
@@ -26,6 +36,7 @@ interface CheckoutOrder {
   emailStatus: EmailStatus;
   recoveryStatus: RecoveryStatus;
   total: string;
+  items: CheckoutItem[];
 }
 
 // Fallback Data
@@ -58,6 +69,7 @@ export default function AbandonedCheckouts() {
         emailStatus: (item.emailStatus || 'Not sent') as EmailStatus,
         recoveryStatus: (item.recoveryStatus || 'Not recovered') as RecoveryStatus,
         total: `₹${Number(item.total || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+        items: Array.isArray(item.items) ? (item.items as CheckoutItem[]) : [],
       }));
       setLocalCheckouts(mapped);
     } catch (err) {
@@ -241,8 +253,9 @@ export default function AbandonedCheckouts() {
             <table className="w-full text-left border-collapse whitespace-nowrap">
               <thead>
                 <tr className="bg-[#161616] border-b border-white/10">
-                  <th className="px-6 py-4 w-12"><input type="checkbox" className="rounded bg-[#1a1a1a] border-white/20 accent-purple-500 w-4 h-4 cursor-pointer" /></th>
+                  <th className="px-6 py-4 w-12"><button type="button" className="w-4 h-4 rounded border border-white/20 hover:border-white/40 transition-colors" aria-label="Select" /></th>
                   <th className="px-6 py-4 text-[12px] font-semibold text-[#888] uppercase tracking-wider">Checkout</th>
+                  <th className="px-6 py-4 text-[12px] font-semibold text-[#888] uppercase tracking-wider">Cart</th>
                   <th className="px-6 py-4 text-[12px] font-semibold text-[#888] uppercase tracking-wider">Date</th>
                   <th className="px-6 py-4 text-[12px] font-semibold text-[#888] uppercase tracking-wider">Placed By</th>
                   <th className="px-6 py-4 text-[12px] font-semibold text-[#888] uppercase tracking-wider">Email Status</th>
@@ -255,14 +268,43 @@ export default function AbandonedCheckouts() {
                 {filteredCheckouts.map((checkout) => (
                   <tr key={checkout.id} className="hover:bg-white/[0.03] transition-colors group cursor-pointer">
                     
-                    <td className="px-6 py-4"><input type="checkbox" className="rounded bg-[#1a1a1a] border-white/20 accent-purple-500 w-4 h-4 cursor-pointer" /></td>
+                    <td className="px-6 py-4"><button type="button" className="w-4 h-4 rounded border border-white/20 hover:border-white/40 transition-colors" aria-label="Select" /></td>
                     
                     <td className="px-6 py-4">
                       <span className="text-[14px] font-bold text-white hover:text-purple-400 transition-colors">
                         {checkout.id}
                       </span>
+                      <p className="text-[11px] text-[#666] mt-0.5">
+                        {checkout.items.length} {checkout.items.length === 1 ? 'item' : 'items'}
+                      </p>
                     </td>
-                    
+
+                    <td className="px-6 py-4">
+                      <div className="flex -space-x-2">
+                        {checkout.items.slice(0, 4).map((it, idx) => (
+                          <div
+                            key={`${it.productId}-${idx}`}
+                            className="w-9 h-11 rounded-md border-2 border-[#111] bg-[#1a1a1a] overflow-hidden flex-shrink-0"
+                            title={`${it.name}${it.size ? ` · ${it.size}` : ''} × ${it.quantity}`}
+                          >
+                            {it.image ? (
+                              <img src={it.image} alt={it.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-[8px] text-[#555] tracking-widest">DVSK</div>
+                            )}
+                          </div>
+                        ))}
+                        {checkout.items.length > 4 && (
+                          <div className="w-9 h-11 rounded-md border-2 border-[#111] bg-[#0a0a0a] flex items-center justify-center text-[10px] text-[#888] font-bold">
+                            +{checkout.items.length - 4}
+                          </div>
+                        )}
+                        {checkout.items.length === 0 && (
+                          <span className="text-[11px] text-[#666]">—</span>
+                        )}
+                      </div>
+                    </td>
+
                     <td className="px-6 py-4 text-[14px] text-[#a0a0a0] font-medium">{checkout.date}</td>
                     
                     <td className="px-6 py-4">

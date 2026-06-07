@@ -31,6 +31,10 @@ import Reports from "./pages/Reports";
 import LiveView from "./pages/LiveView";
 import OnlineStore from "./pages/OnlineStore";
 import Music from "./pages/Music";
+import Reviews from "./pages/Reviews";
+import Looks from "./pages/Looks";
+// GOALS PAGE TEST — added 2026-06-07. To revert: remove this import + the /goals route below.
+import Goals from "./pages/Goals";
 import Login from "./pages/Login";
 
 import { Toaster } from "react-hot-toast";
@@ -102,6 +106,10 @@ export default function App() {
             <Route path="/analytics/live-view" element={<LiveView />} />
             <Route path="/online-store" element={<OnlineStore />} />
             <Route path="/music" element={<Music />} />
+            <Route path="/reviews" element={<Reviews />} />
+            <Route path="/products/looks" element={<Looks />} />
+            {/* GOALS PAGE TEST — added 2026-06-07 */}
+            <Route path="/goals" element={<Goals />} />
           </Route>
         </Route>
 

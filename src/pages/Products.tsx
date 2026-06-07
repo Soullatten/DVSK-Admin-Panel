@@ -133,7 +133,7 @@ export default function Products() {
     setIsModalOpen(true);
   };
 
-  const handleSaveProduct = (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.price || formData.inventory === '') {
       toast.error('Please fill all required fields');
@@ -141,30 +141,54 @@ export default function Products() {
     }
 
     const inventoryCount = parseInt(formData.inventory, 10);
-    
-    // Smart Inventory Status Logic
     let calculatedInventoryStatus: InventoryStatus = 'In stock';
     if (inventoryCount === 0) calculatedInventoryStatus = 'Out of stock';
     else if (inventoryCount <= 10) calculatedInventoryStatus = 'Low stock';
 
-    const savedProduct: Product = {
-      id: editingProductId || `PROD-${Math.floor(Math.random() * 900) + 100}`,
-      name: formData.name,
-      category: formData.category,
-      status: formData.status,
-      inventory: inventoryCount,
-      inventoryStatus: calculatedInventoryStatus,
-      price: Number(formData.price).toFixed(2)
-    };
-
+    // ── EDIT: call the real backend so the change persists.
     if (editingProductId) {
-      // Update existing
-      setProducts(products.map(p => p.id === editingProductId ? savedProduct : p));
-      toast.success('Product updated successfully!');
+      const payload: any = {
+        name: formData.name,
+        basePrice: Number(formData.price),
+        isActive: formData.status === 'Active',
+      };
+
+      const action = productService.updateProduct(editingProductId, payload);
+      toast.promise(action, {
+        loading: 'Saving product…',
+        success: 'Product updated',
+        error: (err: any) => err?.response?.data?.error?.message || 'Failed to save',
+      });
+
+      try {
+        await action;
+        // Update local row immediately so the table reflects the change.
+        const editedId = editingProductId;
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.id === editedId
+              ? {
+                  ...p,
+                  name: formData.name,
+                  category: formData.category,
+                  status: formData.status,
+                  inventory: inventoryCount,
+                  inventoryStatus: calculatedInventoryStatus,
+                  price: Number(formData.price).toFixed(2),
+                }
+              : p
+          )
+        );
+      } catch {
+        return;
+      }
     } else {
-      // Create new
-      setProducts([savedProduct, ...products]);
-      toast.success('Product added successfully!');
+      // ── CREATE: the rich create flow (image upload + variants) lives on the
+      // Inventory page. Redirect there instead of half-creating here.
+      toast('Use Products → Inventory for new product creation (with image + variants).', { icon: '↗' });
+      setIsModalOpen(false);
+      window.location.hash = '#/products/inventory';
+      return;
     }
 
     setIsModalOpen(false);
@@ -369,7 +393,24 @@ export default function Products() {
                         <button onClick={(e) => { e.stopPropagation(); openEditModal(product); }} className="p-1.5 hover:bg-purple-500/20 text-purple-400 rounded-md transition-colors" title="Edit Product">
                           <Edit2 className="w-4 h-4" />
                         </button>
-                        <button onClick={(e) => { e.stopPropagation(); setProducts(products.filter(p => p.id !== product.id)); toast.success('Product deleted'); }} className="p-1.5 hover:bg-red-500/20 text-red-400 rounded-md transition-colors" title="Delete Product">
+                        <button
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (!window.confirm(`Delete "${product.name}"? This can't be undone.`)) return;
+                            const act = productService.deleteProduct(product.id);
+                            toast.promise(act, {
+                              loading: 'Deleting…',
+                              success: 'Product deleted',
+                              error: (err: any) => err?.response?.data?.error?.message || 'Failed to delete',
+                            });
+                            try {
+                              await act;
+                              setProducts((prev) => prev.filter((p) => p.id !== product.id));
+                            } catch {}
+                          }}
+                          className="p-1.5 hover:bg-red-500/20 text-red-400 rounded-md transition-colors"
+                          title="Delete Product"
+                        >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>

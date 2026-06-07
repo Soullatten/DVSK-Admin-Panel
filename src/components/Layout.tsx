@@ -4,9 +4,10 @@ import {
     Search, Bell, Settings, Home, Inbox,
     Megaphone, Percent, TrendingUp,
     Package, Users, Store, Plus,
-    Globe, BookOpen, MessageSquare, X, Eye, MessageCircle, Sparkles,
+    BookOpen, MessageSquare, X, Eye, MessageCircle, Sparkles,
     LogIn, LogOut, ChevronDown, ShoppingBag, AlertCircle, CornerDownLeft,
-    Music2
+    Music2, Star,
+    Target // GOALS PAGE TEST — added 2026-06-07
 } from 'lucide-react';
 import type { Socket } from 'socket.io-client';
 import { connectLiveFeed } from '../lib/liveSocket';
@@ -44,8 +45,10 @@ const navItems = [
             { label: 'Purchase orders', path: '/products/purchase-orders' },
             { label: 'Transfers', path: '/products/transfers' },
             { label: 'Gift cards', path: '/products/gift-cards' },
+            { label: 'Looks', path: '/products/looks' },
         ],
     },
+    { icon: <Star className="h-[18px] w-[18px]" strokeWidth={1.5} />, label: 'Reviews', path: '/reviews' },
     {
         icon: <Users className="h-[18px] w-[18px]" strokeWidth={1.5} />, label: 'Customers', path: '/customers',
         subItems: [
@@ -69,10 +72,11 @@ const navItems = [
             { label: 'Live View', path: '/analytics/live-view' },
         ],
     },
-    { icon: <Globe className="h-[18px] w-[18px]" strokeWidth={1.5} />, label: 'Markets', path: '/markets' },
     { icon: <BookOpen className="h-[18px] w-[18px]" strokeWidth={1.5} />, label: 'Catalogs', path: '/catalogs' },
     { icon: <Store className="h-[18px] w-[18px]" strokeWidth={1.5} />, label: 'Online Store', path: '/online-store' },
     { icon: <Music2 className="h-[18px] w-[18px]" strokeWidth={1.5} />, label: 'Music', path: '/music' },
+    // GOALS PAGE TEST — added 2026-06-07. Remove this entry to revert.
+    { icon: <Target className="h-[18px] w-[18px]" strokeWidth={1.5} />, label: 'Goals', path: '/goals' },
 ];
 
 export type ChatSession = {
@@ -114,6 +118,8 @@ export default function Layout() {
         { label: 'Purchase Orders', path: '/products/purchase-orders', section: 'Page' },
         { label: 'Transfers', path: '/products/transfers', section: 'Page' },
         { label: 'Gift Cards', path: '/products/gift-cards', section: 'Page' },
+        { label: 'Looks', path: '/products/looks', section: 'Page' },
+        { label: 'Reviews', path: '/reviews', section: 'Page' },
         { label: 'Customers', path: '/customers', section: 'Page' },
         { label: 'Segments', path: '/customers/segments', section: 'Page' },
         { label: 'Companies', path: '/customers/companies', section: 'Page' },
@@ -122,13 +128,13 @@ export default function Layout() {
         { label: 'Automations', path: '/marketing/automations', section: 'Page' },
         { label: 'Attribution', path: '/marketing/attribution', section: 'Page' },
         { label: 'Discounts', path: '/discounts', section: 'Page' },
-        { label: 'Markets', path: '/markets', section: 'Page' },
         { label: 'Catalogs', path: '/catalogs', section: 'Page' },
         { label: 'Analytics', path: '/analytics', section: 'Page' },
         { label: 'Reports', path: '/analytics/reports', section: 'Page' },
         { label: 'Live View', path: '/analytics/live-view', section: 'Page' },
         { label: 'Online Store', path: '/online-store', section: 'Page' },
         { label: 'Music', path: '/music', section: 'Page' },
+        { label: 'Goals', path: '/goals', section: 'Page' }, // GOALS PAGE TEST — added 2026-06-07
     ];
 
     const searchResults = React.useMemo(() => {
@@ -702,16 +708,16 @@ export default function Layout() {
                     </div>
                 </aside>
 
-                <main className="flex-1 ml-[240px] bg-[#0a0a0a] overflow-y-auto relative" 
-                      style={{ 
-                          borderRadius: '24px 0 0 0', 
-                          borderTop: '1px solid rgba(255,255,255,0.05)', 
+                <main className="flex-1 ml-[240px] bg-[#0a0a0a] overflow-y-auto relative"
+                      style={{
+                          borderRadius: '24px 0 0 0',
+                          borderTop: '1px solid rgba(255,255,255,0.05)',
                           borderLeft: '1px solid rgba(255,255,255,0.05)',
                           boxShadow: 'inset 0 10px 30px rgba(0,0,0,0.5)'
                       }}>
-                    
+
                     <div className="absolute top-0 left-0 right-0 h-32 bg-gradient-to-b from-purple-500/5 to-transparent pointer-events-none" />
-                    
+
                     <div className="relative z-10 h-full">
                         <Outlet context={chatState} />
                     </div>

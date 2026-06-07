@@ -14,11 +14,14 @@ export const attachProductImages = (
   images: { url: string; alt?: string }[]
 ) => apiClient.post(`/products/${productId}/images`, { images });
 
-// add variants (sizes) for a product
+// Add variants for a product. Supports either:
+//  - sizesStock: { S: 5, M: 3, L: 0 } — per-size stock map (recommended)
+//  - sizes: ['S','M','L'] + stock: 5 — legacy shared-stock mode
 export const addProductVariants = (
   productId: string,
   payload: {
-    sizes: string[];
+    sizesStock?: Record<string, number>;
+    sizes?: string[];
     color: string;
     colorHex?: string;
     priceOverride?: string;
