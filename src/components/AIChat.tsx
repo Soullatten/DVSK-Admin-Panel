@@ -312,7 +312,7 @@ export default function AIChat({ currentChatId, chatHistory, updateChat }: ChatP
                     )}
                   </div>
                 ) : (
-                  // ── NAVYA MESSAGE ──
+                  // ── DVSK AI MESSAGE ──
                   <div className="flex gap-3.5 max-w-[85%] group">
                     <div className="w-8 h-8 rounded-full bg-gradient-to-b from-[#222] to-[#111] border border-white/10 flex items-center justify-center flex-shrink-0 shadow-lg mt-0.5 group-hover:border-purple-500/30 transition-colors duration-300">
                       <Sparkles className="w-4 h-4 text-purple-400" />
@@ -470,7 +470,7 @@ export default function AIChat({ currentChatId, chatHistory, updateChat }: ChatP
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
-              placeholder={currentScreen ? `Ask Navya about ${currentScreen}...` : "Message Navya — drop files, ask about DVSK..."}
+              placeholder={currentScreen ? `Ask DVSK AI about ${currentScreen}...` : "Message DVSK AI — drop files, ask about DVSK..."}
               className="flex-1 max-h-[120px] min-h-[44px] bg-transparent border-none outline-none text-[#ececec] placeholder-[#6b6b6b] px-3 py-2.5 text-[14px] resize-none leading-relaxed custom-scrollbar font-medium"
               disabled={isTyping}
               rows={1}

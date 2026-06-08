@@ -183,7 +183,7 @@ export default function BroadcastEmailModal({
     if (!activeKey) return toast.error("Pick a template first");
     setAiBusy(true);
     try {
-      // Real Navya AI — calls the broadcast-suggest endpoint which uses the
+      // Real DVSK AI — calls the broadcast-suggest endpoint which uses the
       // same Groq llama pipeline as the order-aware suggest, but tailored
       // for marketing broadcasts (no order context, drop variables instead).
       const out = await emailService.suggestBroadcast({
@@ -192,9 +192,9 @@ export default function BroadcastEmailModal({
         variables,
       });
       setSubject(out.subject);
-      toast.success(out.ai ? "Navya wrote a subject" : "Default subject applied (no AI key set)");
+      toast.success(out.ai ? "DVSK AI wrote a subject" : "Default subject applied (no AI key set)");
     } catch (e: any) {
-      toast.error("Navya failed: " + (e?.response?.data?.error?.message || e.message));
+      toast.error("DVSK AI failed: " + (e?.response?.data?.error?.message || e.message));
     } finally {
       setAiBusy(false);
     }
@@ -349,7 +349,7 @@ export default function BroadcastEmailModal({
                     </p>
                   </div>
 
-                  {/* Navya AI suggest */}
+                  {/* DVSK AI suggest */}
                   <div className="bg-gradient-to-br from-[#ffebab]/8 to-purple-500/5 border border-[#ffebab]/20 rounded-xl p-3.5 space-y-2.5">
                     <div className="flex items-center gap-2">
                       <Sparkles className="w-3.5 h-3.5 text-[#ffebab]" />

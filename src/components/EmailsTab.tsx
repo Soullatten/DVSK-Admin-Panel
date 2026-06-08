@@ -12,7 +12,7 @@ import SubscribersDrawer from "./SubscribersDrawer";
  * Standalone Emails tab content for the Order page. Two halves:
  *  - top: "Compose new email" picker — choose an order from the list, opens
  *    SendEmailModal pre-populated with that order's customer.
- *  - bottom: paginated EmailLog list — every send (manual, automatic, Navya).
+ *  - bottom: paginated EmailLog list — every send (manual, automatic, DVSK AI).
  */
 export default function EmailsTab() {
   const [logs, setLogs] = useState<EmailLog[]>([]);

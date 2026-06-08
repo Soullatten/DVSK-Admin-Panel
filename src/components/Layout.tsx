@@ -676,7 +676,7 @@ export default function Layout() {
                         <div className="mt-6 pt-5 border-t border-white/5">
                             <div className="flex items-center justify-between px-3 mb-3">
                                 <div className="text-[11px] font-bold text-[#6b6b6b] uppercase tracking-[0.15em] flex items-center gap-1.5">
-                                    Navya AI <Sparkles className="h-3 w-3 text-purple-400" />
+                                    DVSK AI <Sparkles className="h-3 w-3 text-purple-400" />
                                 </div>
                                 <button onClick={startNewChat} className="p-1 hover:bg-white/10 rounded-md text-purple-400 transition-colors">
                                     <Plus className="h-3.5 w-3.5" />

@@ -4,7 +4,7 @@ import { connectLiveFeed } from "./liveSocket";
 
 /**
  * Subscribe a CRUD admin page to backend "admin:data_changed" broadcasts.
- * Whenever Navya (or any future actor) creates/updates/deletes a resource of
+ * Whenever DVSK AI (or any future actor) creates/updates/deletes a resource of
  * this type, the page calls `refresh()` to re-fetch its data.
  *
  * Type names match the URL slug used on the admin nav, e.g.:

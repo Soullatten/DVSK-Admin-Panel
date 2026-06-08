@@ -163,7 +163,7 @@ export const emailService = {
     return unwrap<SuggestResponse>(res);
   },
 
-  // Same Navya AI flow but for marketing broadcasts (no order context).
+  // Same DVSK AI flow but for marketing broadcasts (no order context).
   // Used by the BroadcastEmailModal subject hint card.
   async suggestBroadcast(payload: {
     templateKey: string;

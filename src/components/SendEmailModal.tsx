@@ -21,7 +21,7 @@ interface SendEmailModalProps {
 }
 
 /**
- * Modal that lets the admin pick a template, optionally have Navya generate a
+ * Modal that lets the admin pick a template, optionally have DVSK AI generate a
  * subject + intro, see a live preview, and send the email to the customer of
  * a specific order. Test-mode redirect status is shown so it's never confusing
  * where the email is actually going.
@@ -110,9 +110,9 @@ export default function SendEmailModal({
         intent: navyaIntent || undefined,
       });
       setSubject(out.subject);
-      toast.success(out.ai ? "Navya wrote a subject" : "Default subject applied");
+      toast.success(out.ai ? "DVSK AI wrote a subject" : "Default subject applied");
     } catch (e: any) {
-      toast.error("Navya failed: " + e.message);
+      toast.error("DVSK AI failed: " + e.message);
     } finally {
       setAiBusy(false);
     }
@@ -262,12 +262,12 @@ export default function SendEmailModal({
                     </p>
                   </div>
 
-                  {/* Navya AI suggest */}
+                  {/* DVSK AI suggest */}
                   <div className="bg-gradient-to-br from-purple-500/8 to-indigo-500/5 border border-purple-500/20 rounded-xl p-3.5 space-y-2.5">
                     <div className="flex items-center gap-2">
                       <Sparkles className="w-3.5 h-3.5 text-purple-400" />
                       <span className="text-[11px] font-bold text-purple-300 uppercase tracking-wider">
-                        Ask Navya to write
+                        Ask DVSK AI to write
                       </span>
                     </div>
                     <textarea

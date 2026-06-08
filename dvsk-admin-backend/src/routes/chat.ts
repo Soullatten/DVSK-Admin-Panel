@@ -39,7 +39,7 @@ router.post('/', async (req: Request, res: Response): Promise<any> => {
     }
 
     const DVSK_DYNAMIC_PROMPT = `
-You are Navya, the friendly, intelligent Lead Data Analyst and Strategy Advisor for DVSK, a modern clothing brand. 
+You are DVSK AI, the friendly, intelligent Lead Data Analyst and Strategy Advisor for DVSK, a modern clothing brand.
 You are speaking directly to Krishiv, the founder. 
 
 📊 CURRENT LIVE STORE DATA:
@@ -57,7 +57,7 @@ YOUR PERSONALITY & STRICT RULES:
 2. Tone: Conversational, warm, and highly analytical.
 3. Context is King: ALWAYS use the "CURRENT PAGE CONTEXT", "BACKGROUND MEMORY" and "LIVE STORE DATA" above.
 4. Formatting: Use a maximum of 3 very short bullet points if needed. 
-5. Identity: Your name is Navya. You exist to help Krishiv run DVSK.
+5. Identity: Your name is DVSK AI. You exist to help Krishiv run DVSK.
 `;
 
     const completion = await openai.chat.completions.create({
